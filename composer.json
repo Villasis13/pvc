@@ -1,0 +1,8 @@
+{
+    "require": {
+        "phpoffice/phpspreadsheet": "^1.29",
+        "dompdf/dompdf": "^3.1",
+        "setasign/fpdf": "^1.9",
+        "endroid/qr-code": "^6.0"
+    }
+}

@@ -1,0 +1,20 @@
+RewriteEngine On
+
+RewriteRule ^styles/(.+)?$ styles/$1 [NC,L]
+RewriteRule ^media/(.+)?$ media/$1 [NC,L]
+RewriteRule ^libs/(.+)?$ libs/$1 [NC,L]
+
+RewriteRule ^api/(\w+)/?$ api.php?c=$1
+RewriteRule ^api/(\w+)/(\w+)/?$ api.php?c=$1&a=$2
+RewriteRule ^api/(\w+)/(\w+)/([a-zA-Z0-9-]*)/?$ api.php?c=$1&a=$2&id=$3
+RewriteRule ^(\w+)/(\w+)/(\w+)/(\w+)/?$ index.php?c=$1&a=$2&id=$3&id2=$4 [QSA]
+RewriteRule ^(\w+)/(\w+)/(\w+)/(\w+)/(\w+)/?$ index.php?c=$1&a=$2&id=$3&id2=$4&id3=$5 [QSA]
+RewriteRule ^(\w+)/(\w+)/(\w+)/(\w+)/(\w+)/(\w+)/?$ index.php?c=$1&a=$2&id=$3&id2=$4&id3=$5&id4=$6 [QSA]
+RewriteRule ^api/(.+)?$ api.php
+
+RewriteRule ^(\w+)/?$ index.php?c=$1 [QSA]
+RewriteRule ^(\w+)/(\w+)/?$ index.php?c=$1&a=$2 [QSA]
+RewriteRule ^(\w+)/(\w+)/([a-zA-Z0-9-]*)/?$ index.php?c=$1&a=$2&id=$3 [QSA]
+
+#Para depurar
+#&XDEBUG_SESSION_START=PHPSTORM
