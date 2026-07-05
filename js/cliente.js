@@ -10,6 +10,7 @@ function edicion_cliente(id_cliente) {
             $('#id_tipo_documento').val(r.id_tipo_documento);
             $('#cliente_numero_documento').val(r.cliente_numero_documento);
             $('#cliente_razon_social').val(r.cliente_razon_social);
+            $('#cliente_tipo').val(r.cliente_tipo);
             $('#cliente_direccion').val(r.cliente_direccion);
             $('#cliente_referencia').val(r.cliente_referencia);
             $('#cliente_ciudad').val(r.cliente_ciudad);
@@ -39,11 +40,13 @@ function gestionar_cliente() {
     var id_tipo_documento        = $('#id_tipo_documento').val();
     var cliente_razon_social     = $('#cliente_razon_social').val();
     var cliente_numero_documento = $('#cliente_numero_documento').val();
+    var cliente_tipo             = $('#cliente_tipo').val();
     //var name_users               = $('#name_users').val();
 
     valor = validar_campo_vacio('cliente_razon_social',     cliente_razon_social,     valor);
     valor = validar_campo_vacio('id_tipo_documento',        id_tipo_documento,        valor);
     valor = validar_campo_vacio('cliente_numero_documento', cliente_numero_documento, valor);
+    valor = validar_campo_vacio('cliente_tipo',             cliente_tipo,             valor);
 
     /*if (!id_cliente) {
         valor = validar_campo_vacio('name_users', name_users, valor);
@@ -69,6 +72,7 @@ function gestionar_cliente() {
     fd.append('id_tipo_documento',        id_tipo_documento);
     fd.append('cliente_numero_documento', cliente_numero_documento);
     fd.append('cliente_razon_social',     cliente_razon_social);
+    fd.append('cliente_tipo',             cliente_tipo);
     fd.append('cliente_direccion',        $('#cliente_direccion').val());
     fd.append('cliente_referencia',       $('#cliente_referencia').val());
     fd.append('cliente_ciudad',           $('#cliente_ciudad').val());
@@ -126,6 +130,7 @@ function agregar_cliente() {
     $('#cliente_apellidos').val("");
     $('#cliente_tipo_documento').val("");
     $('#cliente_razon_social').val("");
+    $('#cliente_tipo').val("");
     $('#cliente_numero_documento').val("");
     $('#cliente_direccion').val("");
     $('#cliente_referencia').val("");

@@ -17,6 +17,51 @@ class Despacho {
         } catch (\PDOException $e) { /* ya existe */ }
     }
 
+    // ── Cantidades ya despachadas por venta, agrupadas por tipo+medida ─────────
+    // Retorna [ id_venta => [ "idTipo-idMedida" => cantidad_despachada ] ]
+    private function _ya_despachado_por_venta(array $ids_venta) {
+        $ids_venta = array_values(array_unique(array_filter($ids_venta)));
+        if (empty($ids_venta)) return [];
+        try {
+            $in  = implode(',', array_fill(0, count($ids_venta), '?'));
+            $stm = $this->pdo->prepare("SELECT id_venta, cantidades_json FROM despacho_detalle WHERE id_venta IN ($in)");
+            $stm->execute($ids_venta);
+            $out = [];
+            foreach ($stm->fetchAll() as $row) {
+                if (!$row->cantidades_json) continue;
+                foreach ((array) json_decode($row->cantidades_json, true) as $it) {
+                    $k = ($it['id_tipo_tubo'] ?? 0) . '-' . ($it['id_medida'] ?? 0);
+                    $out[$row->id_venta][$k] = ($out[$row->id_venta][$k] ?? 0) + (float) ($it['cantidad'] ?? 0);
+                }
+            }
+            return $out;
+        } catch (Throwable $e) {
+            $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);
+            return [];
+        }
+    }
+
+    // ── Determina si una venta ya fue cubierta al 100% por sus despachos ───────
+    private function _venta_totalmente_despachada($id_venta) {
+        try {
+            $stm = $this->pdo->prepare('SELECT id_tipo_tubo, id_medida, detalle_cantidad FROM venta_detalle WHERE id_venta = ?');
+            $stm->execute([$id_venta]);
+            $originales = $stm->fetchAll();
+            if (empty($originales)) return true;
+
+            $ya_despachado = $this->_ya_despachado_por_venta([$id_venta])[$id_venta] ?? [];
+            foreach ($originales as $o) {
+                $k = $o->id_tipo_tubo . '-' . $o->id_medida;
+                $restante = (float) $o->detalle_cantidad - ($ya_despachado[$k] ?? 0);
+                if ($restante > 0.0001) return false;
+            }
+            return true;
+        } catch (Throwable $e) {
+            $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);
+            return false;
+        }
+    }
+
     // ── Listar clientes que tienen ventas pendientes ──────────────────────────
     public function listar_clientes_con_ventas_pendientes() {
         try {
@@ -81,6 +126,8 @@ class Despacho {
             $stm->execute([$id_cliente]);
             $ventas = $stm->fetchAll();
 
+            $ya_despachado = $this->_ya_despachado_por_venta(array_map(fn($v) => $v->id_venta, $ventas));
+
             foreach ($ventas as $v) {
                 $sql_det = 'SELECT vd.id_tipo_tubo, vd.id_medida, vd.detalle_cantidad, vd.detalle_precio,
                                    tt.tipo_tubo_nombre, mt.medida_valor
@@ -91,7 +138,16 @@ class Despacho {
                             ORDER BY tt.id_tipo_tubo ASC, mt.medida_orden ASC';
                 $stm_det = $this->pdo->prepare($sql_det);
                 $stm_det->execute([$v->id_venta]);
-                $v->detalles = $stm_det->fetchAll();
+                $detalles = [];
+                foreach ($stm_det->fetchAll() as $d) {
+                    $k = $d->id_tipo_tubo . '-' . $d->id_medida;
+                    $restante = (float) $d->detalle_cantidad - ($ya_despachado[$v->id_venta][$k] ?? 0);
+                    if ($restante > 0.0001) {
+                        $d->detalle_cantidad = $restante;
+                        $detalles[] = $d;
+                    }
+                }
+                $v->detalles = $detalles;
             }
             return $ventas;
         } catch (Throwable $e) {
@@ -201,17 +257,29 @@ class Despacho {
             $stm = $this->pdo->prepare($sql);
             $stm->execute();
             $ventas = $stm->fetchAll();
+
+            $ya_despachado = $this->_ya_despachado_por_venta(array_map(fn($v) => $v->id_venta, $ventas));
+
             foreach ($ventas as $v) {
                 $sql_p = 'SELECT vd.id_tipo_tubo, vd.id_medida, vd.detalle_cantidad,
                                  tt.tipo_tubo_nombre, mt.medida_valor
                           FROM venta_detalle vd
                           INNER JOIN tipos_tubo   tt ON vd.id_tipo_tubo = tt.id_tipo_tubo
                           INNER JOIN medidas_tubo mt ON vd.id_medida    = mt.id_medida
-                          WHERE vd.id_venta = ? AND vd.detalle_cantidad > 0
+                          WHERE vd.id_venta = ?
                           ORDER BY tt.id_tipo_tubo ASC, mt.medida_orden ASC';
                 $stm_p = $this->pdo->prepare($sql_p);
                 $stm_p->execute([$v->id_venta]);
-                $v->productos = $stm_p->fetchAll();
+                $productos = [];
+                foreach ($stm_p->fetchAll() as $p) {
+                    $k = $p->id_tipo_tubo . '-' . $p->id_medida;
+                    $restante = (float) $p->detalle_cantidad - ($ya_despachado[$v->id_venta][$k] ?? 0);
+                    if ($restante > 0.0001) {
+                        $p->detalle_cantidad = $restante;
+                        $productos[] = $p;
+                    }
+                }
+                $v->productos = $productos;
             }
             return $ventas;
         } catch (Throwable $e) {
@@ -227,10 +295,10 @@ class Despacho {
             if (!$desp) return null;
 
             $sql = 'SELECT dd.id_venta, dd.detalle_direccion, dd.cantidades_json,
-                           v.venta_correlativo, v.venta_direccion, v.venta_tipo_entrega,
+                           v.venta_correlativo, v.venta_direccion, v.venta_distrito, v.venta_tipo_entrega,
                            v.venta_fecha_despacho, v.id_cliente,
                            c.cliente_razon_social, c.cliente_nombre, c.cliente_apellidos,
-                           c.cliente_numero_documento, c.cliente_telefono_1,
+                           c.cliente_numero_documento, c.cliente_telefono_1, c.cliente_telefono_2,
                            td.tipo_documento_abr
                     FROM despacho_detalle dd
                     INNER JOIN ventas   v  ON dd.id_venta  = v.id_venta
@@ -248,10 +316,11 @@ class Despacho {
                 $idc = $f->id_cliente;
                 if (!isset($clientes[$idc])) {
                     $doc_abr = $f->tipo_documento_abr ?? '';
+                    $telefonos = array_filter([$f->cliente_telefono_1 ?? '', $f->cliente_telefono_2 ?? '']);
                     $clientes[$idc] = [
                         'nombre'   => $f->cliente_razon_social ?: trim($f->cliente_nombre . ' ' . $f->cliente_apellidos),
                         'ruc_dni'  => ($doc_abr ? $doc_abr . ': ' : '') . ($f->cliente_numero_documento ?? ''),
-                        'telefono' => $f->cliente_telefono_1 ?? '',
+                        'telefono' => implode(' / ', $telefonos),
                         'ventas'   => []
                     ];
                 }
@@ -291,6 +360,7 @@ class Despacho {
                 $clientes[$idc]['ventas'][] = [
                     'correlativo'    => $f->venta_correlativo,
                     'direccion'      => $f->detalle_direccion ?: $f->venta_direccion,
+                    'distrito'       => $f->venta_distrito,
                     'tipo_entrega'   => $f->venta_tipo_entrega,
                     'fecha_despacho' => $f->venta_fecha_despacho,
                     'cantidades'     => $cantidades,
@@ -383,25 +453,12 @@ class Despacho {
                 $stm = $this->pdo->prepare($sql_det);
                 $stm->execute([$id_despacho, $id_venta, $dir, $cats]);
 
-                // Reducir cantidades en venta_detalle según lo despachado
+                // NOTA: venta_detalle ya NO se modifica ni se borra aquí — se mantiene
+                // como el registro original de lo vendido (para reimpresión de comprobantes).
+                // Lo despachado se controla exclusivamente vía despacho_detalle.cantidades_json.
                 if (!empty($ventas_cantidades[$id_venta])) {
-                    foreach ($ventas_cantidades[$id_venta] as $item) {
-                        $cant_desp = intval($item['cantidad'] ?? 0);
-                        if ($cant_desp <= 0) continue;
-                        $stm_red = $this->pdo->prepare(
-                            'UPDATE venta_detalle SET detalle_cantidad = detalle_cantidad - ?
-                             WHERE id_venta = ? AND id_tipo_tubo = ? AND id_medida = ?'
-                        );
-                        $stm_red->execute([$cant_desp, $id_venta, $item['id_tipo_tubo'], $item['id_medida']]);
-                    }
-                    // Eliminar líneas vaciadas
-                    $this->pdo->prepare('DELETE FROM venta_detalle WHERE id_venta = ? AND detalle_cantidad <= 0')
-                              ->execute([$id_venta]);
-                    // Si no quedan detalles → marcar como despachada, sino dejar pendiente
-                    $cnt = $this->pdo->prepare('SELECT COUNT(*) AS c FROM venta_detalle WHERE id_venta = ?');
-                    $cnt->execute([$id_venta]);
-                    $row = $cnt->fetch();
-                    if ($row->c == 0) {
+                    // Verificar si con este despacho ya se cubrió el 100% de lo vendido
+                    if ($this->_venta_totalmente_despachada($id_venta)) {
                         $stm = $this->pdo->prepare($sql_upd_venta);
                         $stm->execute([$fecha_actual, $id_venta]);
                     }
@@ -479,7 +536,7 @@ class Despacho {
                            v.venta_fecha_despacho,
                            c.cliente_razon_social, c.cliente_nombre,
                            c.cliente_apellidos,    c.cliente_direccion,
-                           dd.detalle_direccion
+                           dd.detalle_direccion, dd.cantidades_json
                     FROM despacho_detalle dd
                     INNER JOIN ventas   v ON dd.id_venta    = v.id_venta
                     INNER JOIN clientes c ON v.id_cliente   = c.id_cliente
@@ -489,18 +546,34 @@ class Despacho {
             $stm->execute([$id_despacho]);
             $ventas = $stm->fetchAll();
 
-            // Para cada venta traemos sus productos
+            // Para cada venta mostramos lo que realmente se despachó EN ESTE despacho
+            // (no el total original de venta_detalle, que ya no se modifica al despachar)
             foreach ($ventas as $v) {
-                $sql_prod = 'SELECT vd.detalle_cantidad,
-                                    tt.tipo_tubo_nombre, mt.medida_valor
-                             FROM venta_detalle vd
-                             INNER JOIN tipos_tubo   tt ON vd.id_tipo_tubo = tt.id_tipo_tubo
-                             INNER JOIN medidas_tubo mt ON vd.id_medida    = mt.id_medida
-                             WHERE vd.id_venta = ?
-                             ORDER BY tt.id_tipo_tubo ASC, mt.medida_orden ASC';
-                $stm_prod = $this->pdo->prepare($sql_prod);
-                $stm_prod->execute([$v->id_venta]);
-                $v->productos = $stm_prod->fetchAll();
+                $productos = [];
+                if ($v->cantidades_json) {
+                    foreach ((array) json_decode($v->cantidades_json, true) as $it) {
+                        $cant = (float) ($it['cantidad'] ?? 0);
+                        if ($cant <= 0) continue;
+                        $productos[] = (object) [
+                            'detalle_cantidad' => $cant,
+                            'tipo_tubo_nombre'  => $it['tipo_tubo_nombre'] ?? '',
+                            'medida_valor'      => $it['medida_valor']     ?? '',
+                        ];
+                    }
+                } else {
+                    // Despachos antiguos sin cantidades_json: mostrar lo vendido originalmente
+                    $sql_prod = 'SELECT vd.detalle_cantidad,
+                                        tt.tipo_tubo_nombre, mt.medida_valor
+                                 FROM venta_detalle vd
+                                 INNER JOIN tipos_tubo   tt ON vd.id_tipo_tubo = tt.id_tipo_tubo
+                                 INNER JOIN medidas_tubo mt ON vd.id_medida    = mt.id_medida
+                                 WHERE vd.id_venta = ?
+                                 ORDER BY tt.id_tipo_tubo ASC, mt.medida_orden ASC';
+                    $stm_prod = $this->pdo->prepare($sql_prod);
+                    $stm_prod->execute([$v->id_venta]);
+                    $productos = $stm_prod->fetchAll();
+                }
+                $v->productos = $productos;
             }
 
             return $ventas;

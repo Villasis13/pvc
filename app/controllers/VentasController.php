@@ -6,12 +6,14 @@
 require 'app/models/Venta.php';
 require 'app/models/Cliente.php';
 require 'app/models/Cotizacion.php';
+require 'app/models/Vendedor.php';
 
 class VentasController {
 
     private $venta;
     private $cliente;
     private $cotizacion;
+    private $vendedor;
     private $encriptar;
     private $log;
     private $sesion;
@@ -21,6 +23,7 @@ class VentasController {
         $this->venta      = new Venta();
         $this->cliente    = new Cliente();
         $this->cotizacion = new Cotizacion();
+        $this->vendedor   = new Vendedor();
         $this->encriptar  = new Encriptar();
         $this->log        = new Log();
         $this->sesion     = new Sesion();
@@ -38,6 +41,7 @@ class VentasController {
             $stock_disponible = $this->venta->listar_stock_disponible();
             $tipos_tubo       = $this->venta->listar_tipos_tubo();
             $bancos           = $this->venta->listar_bancos();
+            $vendedores       = $this->vendedor->listar_vendedores_activos();
 
             // Próximos correlativos a mostrar en el modal
             $correlativo_boleta  = $this->venta->obtener_proximo_correlativo('boleta');
@@ -137,7 +141,6 @@ class VentasController {
 
                     $cabecera = [
                         'venta_correlativo'     => 'TEMP',
-                        'venta_correlativo_num' => $this->venta->ultimo_numero_correlativo($tipo_comprobante),
                         'venta_serie'           => $serie,
                         'venta_comprobante_tipo'=> $tipo_comprobante,
                         'id_cliente'            => $_POST['id_cliente'],
@@ -521,29 +524,25 @@ class VentasController {
             $pdf->SetXY($emp_x, $pdf->GetY());
             $pdf->Cell($emp_w, 5, utf8_decode($emp_tel), 0, 1, 'L');
 
-            // Recuadro comprobante — azul oscuro sin huecos.
-            // Cada sección usa fill=true; el borde 'T' hace de separador
-            // sin dejar gaps de 1mm.
-            $br = 25; $bg = 80; $bb = 150;
-            $pdf->SetFillColor($br, $bg, $bb);
-            $pdf->SetTextColor(255, 255, 255);
-            $pdf->SetDrawColor(150, 190, 230);  // separador interno claro
+            // Recuadro comprobante — sin fondo de color, solo bordes.
+            // El borde 'T' hace de separador sin dejar gaps de 1mm.
+            $pdf->SetTextColor(0, 0, 0);
+            $pdf->SetDrawColor(60, 60, 60);
 
             $pdf->SetFont('Helvetica', 'B', 9);
             $pdf->SetXY($rx, 10);
-            $pdf->Cell($rw, 7, $emp_ruc, 0, 1, 'C', true);
+            $pdf->Cell($rw, 7, $emp_ruc, 0, 1, 'C', false);
 
             $pdf->SetFont('Helvetica', 'B', 8);
             $pdf->SetXY($rx, $pdf->GetY());
-            $pdf->MultiCell($rw, 6, $tipo_comp_label, 'T', 'C', true);
+            $pdf->MultiCell($rw, 6, $tipo_comp_label, 'T', 'C', false);
 
             $pdf->SetFont('Helvetica', 'B', 10);
             $pdf->SetXY($rx, $pdf->GetY());
-            $pdf->Cell($rw, 7, utf8_decode($serie_corr), 'T', 1, 'C', true);
+            $pdf->Cell($rw, 7, utf8_decode($serie_corr), 'T', 1, 'C', false);
             $y_rb = $pdf->GetY();  // sin +1 para no dejar gap blanco al fondo
 
             $pdf->SetTextColor(0, 0, 0);
-            $pdf->SetFillColor(255, 255, 255);
             $pdf->SetDrawColor(60, 60, 60);
             $pdf->Rect($rx, 10, $rw, $y_rb - 10);
 
@@ -658,9 +657,8 @@ class VentasController {
             // ── TABLA DE PRODUCTOS ────────────────────────────────────────
             $pdf->Ln(3);
             $pdf->SetFont('Helvetica', 'B', 8);
-            $pdf->SetFillColor($br, $bg, $bb);
-            $pdf->SetTextColor(255, 255, 255);
-            $pdf->SetDrawColor($br, $bg, $bb);  // bordes del header = mismo azul → sin líneas visibles
+            $pdf->SetTextColor(0, 0, 0);
+            $pdf->SetDrawColor(60, 60, 60);
 
             $wc = 15;   // CANT
             $wu = 25;   // UNID. MEDIDA
@@ -668,14 +666,11 @@ class VentasController {
             $wp = 25;   // P.UNIT.
             $wt = 25;   // TOTAL
 
-            $pdf->Cell($wc, 8, 'CANT',                     1, 0, 'C', true);
-            $pdf->Cell($wu, 8, 'UNID. MEDIDA',             1, 0, 'C', true);
-            $pdf->Cell($wd, 8, utf8_decode('DESCRIPCIÓN'), 1, 0, 'C', true);
-            $pdf->Cell($wp, 8, 'P.UNIT.',                  1, 0, 'C', true);
-            $pdf->Cell($wt, 8, 'TOTAL',                    1, 1, 'C', true);
-            $pdf->SetFillColor(255, 255, 255);
-            $pdf->SetTextColor(0, 0, 0);
-            $pdf->SetDrawColor(60, 60, 60);  // restaurar color de bordes para filas de datos
+            $pdf->Cell($wc, 8, 'CANT',                     1, 0, 'C', false);
+            $pdf->Cell($wu, 8, 'UNID. MEDIDA',             1, 0, 'C', false);
+            $pdf->Cell($wd, 8, utf8_decode('DESCRIPCIÓN'), 1, 0, 'C', false);
+            $pdf->Cell($wp, 8, 'P.UNIT.',                  1, 0, 'C', false);
+            $pdf->Cell($wt, 8, 'TOTAL',                    1, 1, 'C', false);
 
             $pdf->SetFont('Helvetica', '', 8);
             foreach ($detalles as $d) {
@@ -700,20 +695,14 @@ class VentasController {
             }
 
             // ── TABLA DE TOTALES (alineada a la derecha) ──────────────────
-            $pdf->Ln(2);
+            $pdf->Ln(15);
             $col_d = 65;
             $col_v = 25;
             $x_tot = 200 - $col_d - $col_v;  // x=110
 
             $totales_data = [
-                ['TOTAL OPERACION GRAVADA',   'S/ 0.00',                              false],
-                ['TOTAL OPERACION INAFECTA',  'S/ 0.00',                              false],
                 ['TOTAL OPERACION EXONERADA', 'S/ ' . number_format($total, 2),       true ],
-                ['TOTAL OPERACION GRATUITA',  'S/ 0.00',                              false],
-                ['DESCUENTO ITEM',            'S/ 0.00',                              false],
-                ['DESCUENTO GLOBAL',          'S/ 0.00',                              false],
                 ['TOTAL IGV',                 'S/ 0.00',                              false],
-                ['ICBPER',                    'S/ 0.00',                              false],
             ];
             foreach ($totales_data as [$t_lbl, $t_val, $t_bold]) {
                 $pdf->SetXY($x_tot, $pdf->GetY());
@@ -736,18 +725,14 @@ class VentasController {
             $pdf->Cell(190, 5, utf8_decode($en_letras), 'TB', 1, 'L');
 
             // ── FORMA DE PAGO ──────────────────────────────────────────────
-            $pdf->Ln(3);
+            $pdf->Ln(12);
             $pdf->SetX($lm);
             $pdf->SetFont('Helvetica', 'B', 8);
-            $pdf->SetFillColor($br, $bg, $bb);
-            $pdf->SetTextColor(255, 255, 255);
-            $pdf->SetDrawColor($br, $bg, $bb);
-            $pdf->Cell(100, 6, 'FORMA DE PAGO', 1, 0, 'C', true);
-            $pdf->Cell(50,  6, 'BANCO',         1, 0, 'C', true);
-            $pdf->Cell(40,  6, 'MONTO',         1, 1, 'C', true);
-            $pdf->SetFillColor(255, 255, 255);
             $pdf->SetTextColor(0, 0, 0);
             $pdf->SetDrawColor(60, 60, 60);
+            $pdf->Cell(100, 6, 'FORMA DE PAGO', 1, 0, 'C', false);
+            $pdf->Cell(50,  6, 'BANCO',         1, 0, 'C', false);
+            $pdf->Cell(40,  6, 'MONTO',         1, 1, 'C', false);
             $pdf->SetFont('Helvetica', '', 8);
             if (empty($pagos)) {
                 $pdf->SetX($lm);
@@ -796,6 +781,55 @@ class VentasController {
             $pdf->SetXY($lm + $qr_size + 3, $y_qr + 3);
             $pdf->SetFont('Helvetica', '', 7);
             $pdf->MultiCell(190 - $qr_size - 3, 4, $texto_legal, 0, 'L');
+
+            // ── PIE DE PÁGINA + CUENTAS BANCARIAS (anclado al final de la página) ──
+            $pdf->SetY(-48);
+            $pdf->SetX($lm);
+            $pdf->SetDrawColor(200, 200, 200);
+            $pdf->Line($lm, $pdf->GetY(), 200, $pdf->GetY());
+            $pdf->Ln(2);
+            $wa_icon = realpath('media/whatsapp_logo.png');
+            $pdf->SetFont('Helvetica', '', 7.5); $pdf->SetTextColor(80, 80, 80);
+            $footer_y = $pdf->GetY();
+            if ($wa_icon) {
+                $pdf->Image($wa_icon, $lm, $footer_y, 5, 5);
+                $pdf->SetXY($lm + 6, $footer_y + 0.5);
+                $pdf->Cell(50, 5, '908078407', 0, 0, 'L');
+            } else {
+                $pdf->SetX($lm);
+                $pdf->Cell(55, 5, 'Tel.: 908078407', 0, 0, 'L');
+            }
+            $pdf->SetX($lm + 55);
+            $pdf->Cell(65, 5, utf8_decode('www.corporacionpvc.com.pe'), 0, 0, 'C');
+            $pdf->Cell(70, 5, utf8_decode('RUC: 20605939731'), 0, 1, 'R');
+            $pdf->SetTextColor(0, 0, 0);
+            $pdf->Ln(3);
+
+            $pdf->SetX($lm);
+            $pdf->SetFont('Helvetica', 'B', 8);
+            $pdf->Cell(190, 5, utf8_decode('Nuestras cuentas - A nombre de: CONTRATISTAS Y MAQUINARIAS SELVA EIRL'), 0, 1, 'L');
+            $bancos_cta = [
+                ['nombre' => 'BCP',       'soles' => '390-1734749-0-08',     'cci' => '002-390-001734749008-32'],
+                ['nombre' => 'BBVA',      'soles' => '0011-0305-0100007248', 'cci' => '011-305-000100007248-06'],
+                ['nombre' => 'INTERBANK', 'soles' => '740-300-2943996',      'cci' => '003-740-003002943996-82'],
+            ];
+            $wb = 190 / count($bancos_cta);
+            $pdf->SetX($lm);
+            $pdf->SetFont('Helvetica', 'B', 8); $pdf->SetFillColor(240, 240, 240);
+            foreach ($bancos_cta as $idx => $b) {
+                $pdf->Cell($wb, 6, utf8_decode($b['nombre']), 1, ($idx == count($bancos_cta) - 1) ? 1 : 0, 'C', true);
+                if ($idx == count($bancos_cta) - 1) $pdf->SetX($lm);
+            }
+            $pdf->SetX($lm);
+            $pdf->SetFont('Helvetica', '', 7);
+            foreach ($bancos_cta as $idx => $b) {
+                $pdf->Cell($wb, 5, utf8_decode('Soles: ' . $b['soles']), 1, ($idx == count($bancos_cta) - 1) ? 1 : 0, 'C');
+                if ($idx == count($bancos_cta) - 1) $pdf->SetX($lm);
+            }
+            $pdf->SetX($lm);
+            foreach ($bancos_cta as $idx => $b) {
+                $pdf->Cell($wb, 5, utf8_decode('CCI: ' . $b['cci']), 1, ($idx == count($bancos_cta) - 1) ? 1 : 0, 'C');
+            }
 
             $nombre_pdf = ($tipo === 'recibo' ? 'recibo' : 'comprobante') . '-' . $venta->venta_correlativo . '.pdf';
             $pdf->Output('I', $nombre_pdf);
@@ -1047,7 +1081,7 @@ class VentasController {
                 $doc_abr = $cot->tipo_documento_abr ?? 'Doc.';
                 $pdf->Cell(85,4,$u8($doc_abr.': '.$cot->cliente_numero_documento),0,1,'L');
             }
-            $pdf->Ln(4);
+            $pdf->Ln(14);
             $pdf->SetFont('Helvetica','B',20); $pdf->SetTextColor(50,100,200);
             $pdf->Cell($pw,10,$u8('Cotización # '.$cot->cotizacion_correlativo),0,1,'L');
             $pdf->SetTextColor(0,0,0); $pdf->Ln(1);
@@ -1094,7 +1128,10 @@ class VentasController {
                 $pdf->Ln(1); $pdf->SetFont('Helvetica','I',7.5);
                 $pdf->MultiCell($pw,4,$u8('Términos de pago: '.$cot->cotizacion_observaciones),0,'L');
             }
-            $pdf->SetTextColor(0,0,0); $pdf->Ln(3);
+            $pdf->SetTextColor(0,0,0);
+
+            // ── PIE DE PÁGINA (anclado al final de la página, no al final del contenido) ──
+            $pdf->SetY(-58);
             $pdf->SetDrawColor(200,200,200); $pdf->Line(15,$pdf->GetY(),195,$pdf->GetY()); $pdf->Ln(2);
             $wa_icon=realpath('media/whatsapp_logo.png');
             $pdf->SetFont('Helvetica','',7.5); $pdf->SetTextColor(80,80,80);
@@ -1105,6 +1142,28 @@ class VentasController {
             } else { $pdf->Cell(65,5,'Tel.: 908078407',0,0,'L'); }
             $pdf->SetX(80); $pdf->Cell(60,5,$u8('www.corporacionpvc.com.pe'),0,0,'C');
             $pdf->Cell(55,5,$u8('RUC: 20605939731'),0,1,'R');
+            $pdf->SetTextColor(0,0,0); $pdf->Ln(4);
+
+            // ── CUENTAS BANCARIAS ────────────────────────────────────────
+            $pdf->SetFont('Helvetica','B',8);
+            $pdf->Cell($pw,5,$u8('Nuestras cuentas - A nombre de: CONTRATISTAS Y MAQUINARIAS SELVA EIRL'),0,1,'L');
+            $bancos_cta = [
+                ['nombre' => 'BCP',       'soles' => '390-1734749-0-08',     'cci' => '002-390-001734749008-32'],
+                ['nombre' => 'BBVA',      'soles' => '0011-0305-0100007248', 'cci' => '011-305-000100007248-06'],
+                ['nombre' => 'INTERBANK', 'soles' => '740-300-2943996',      'cci' => '003-740-003002943996-82'],
+            ];
+            $wb = $pw / count($bancos_cta);
+            $pdf->SetFont('Helvetica','B',8); $pdf->SetFillColor(240,240,240);
+            foreach ($bancos_cta as $idx => $b) {
+                $pdf->Cell($wb,6,$u8($b['nombre']),1,($idx == count($bancos_cta)-1) ? 1 : 0,'C',true);
+            }
+            $pdf->SetFont('Helvetica','',7);
+            foreach ($bancos_cta as $idx => $b) {
+                $pdf->Cell($wb,5,$u8('Soles: '.$b['soles']),1,($idx == count($bancos_cta)-1) ? 1 : 0,'C');
+            }
+            foreach ($bancos_cta as $idx => $b) {
+                $pdf->Cell($wb,5,$u8('CCI: '.$b['cci']),1,($idx == count($bancos_cta)-1) ? 1 : 0,'C');
+            }
             header('Content-Type: application/pdf');
             header('Content-Disposition: inline; filename="cotizacion-'.$cot->cotizacion_correlativo.'.pdf"');
             $pdf->Output('I','cotizacion-'.$cot->cotizacion_correlativo.'.pdf');

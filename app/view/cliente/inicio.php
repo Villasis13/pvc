@@ -1,5 +1,5 @@
 <div class="modal fade" id="gestionCliente" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
-    <div class="modal-dialog" role="document">
+    <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="exampleModalLabel">Agregar/Editar</h5>
@@ -29,10 +29,22 @@
                                 <input class="form-control" onkeyup="validar_numeros('cliente_numero_documento')" onchange="consultarNumdocumento('id_tipo_documento',this.id,'cliente_razon_social','cliente_direccion')" type="text" id="cliente_numero_documento" name="cliente_numero_documento" maxlength="20">
                             </div>
                         </div>
-                        <div class="col-lg-12">
+                        <div class="col-lg-8">
                             <div class="form-group">
                                 <label for="cliente_razon_social" class="col-form-label">Razón social/Nombre (*)</label>
                                 <input class="form-control" type="text" id="cliente_razon_social" name="cliente_razon_social" maxlength="500">
+                            </div>
+                        </div>
+                        <div class="col-lg-4">
+                            <div class="form-group">
+                                <label for="cliente_tipo" class="col-form-label">Tipo de Cliente (*)</label>
+                                <select class="form-control" id="cliente_tipo" name="cliente_tipo">
+                                    <option value="">Seleccione...</option>
+                                    <option value="FE">FE - FERRETERÍA</option>
+                                    <option value="RE">RE - REVENDEDORES</option>
+                                    <option value="CD">CD - CLIENTE DIRECTO</option>
+                                    <option value="OB">OB - OBRAS</option>
+                                </select>
                             </div>
                         </div>
                         <div class="col-lg-6" style="display:none;">
@@ -196,6 +208,7 @@
                                 <th>ID</th>
                                 <th>Documento</th>
                                 <th>Razón social</th>
+                                <th>Tipo</th>
                                 <th>Dirección</th>
                                 <th>Telf</th>
 <!--                                <th>Recomendación</th>-->
@@ -207,12 +220,19 @@
                             <tbody>
                             <?php
                             $corre = 1;
+                            $tipos_cliente_label = [
+                                'FE' => 'FE - FERRETERÍA',
+                                'RE' => 'RE - REVENDEDORES',
+                                'CD' => 'CD - CLIENTE DIRECTO',
+                                'OB' => 'OB - OBRAS',
+                            ];
                             foreach ($clientes as $m){
                                 ?>
                                 <tr>
                                     <td><?= $corre;?></td>
                                     <td><?= $m->tipo_documento_abr. " ".$m->cliente_numero_documento;?></td>
                                     <td><?= $m->cliente_razon_social;?></td>
+                                    <td><?= $tipos_cliente_label[$m->cliente_tipo] ?? '—'; ?></td>
                                     <td><?= $m->cliente_direccion;?></td>
                                     <td><?= $m->cliente_telefono_1." ".$m->cliente_telefono_2 ?></td>
 <!--                                    <td>--><?php //echo $m->cliente_recomendacion?><!--</td>-->

@@ -71,13 +71,11 @@
                                         <label class="col-form-label font-weight-bold">Vendedor</label>
                                         <select class="form-control" id="venta_vendedor" name="venta_vendedor">
                                             <option value="">Seleccionar...</option>
-                                            <option value="OF - Hillary">OF - Hillary</option>
-                                            <option value="OF - Jafet">OF - Jafet</option>
-                                            <option value="AD - Gian Pier">AD - Gian Pier</option>
-                                            <option value="AD - Juan Carlos">AD - Juan Carlos</option>
-                                            <option value="AD - Michael">AD - Michael</option>
-                                            <option value="AD - Zenaida">AD - Zenaida</option>
-                                            <option value="PL - Robertina">PL - Robertina</option>
+                                            <?php foreach ($vendedores as $v): ?>
+                                                <option value="<?= htmlspecialchars($v->vendedor_nombre); ?>">
+                                                    <?= htmlspecialchars($v->vendedor_nombre); ?>
+                                                </option>
+                                            <?php endforeach; ?>
                                         </select>
                                     </div>
                                 </div>

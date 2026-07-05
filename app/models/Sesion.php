@@ -60,7 +60,11 @@ class Sesion{
         $_SESSION['rn'] = $this->encriptar->encriptar($usuario->rol_nombre,_FULL_KEY_);
         $_SESSION['tn'] = $this->encriptar->encriptacion_triple($usuario->usuario_contrasenha, $usuario->id_usuario, $usuario->usuario_creacion);
         if($uso_cookies){
-            setcookie('c_u', $this->encriptar->encriptar($usuario->id_user,_FULL_KEY_), time() + _TIEMPO_COOKIE, "/; samesite=strict");
+            setcookie('c_u', $this->encriptar->encriptar($usuario->id_usuario,_FULL_KEY_), [
+                'expires'  => time() + _TIEMPO_COOKIE,
+                'path'     => '/',
+                'samesite' => 'Strict',
+            ]);
         }
     }
     //Guarda el último inicio de sesión del usuario

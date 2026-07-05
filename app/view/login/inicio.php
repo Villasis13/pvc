@@ -68,7 +68,10 @@
             </div>
         </div>
 
-        <input type="checkbox" id="recordar" style="display:none;">
+        <label class="lp-remember" for="recordar">
+            <input type="checkbox" id="recordar">
+            <span>Recordarme</span>
+        </label>
 
         <button class="lp-btn" id="btn-iniciar-sesion" onclick="validar_usuario()">
             <span class="lp-btn__text">Iniciar Sesión</span>

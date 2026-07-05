@@ -15,6 +15,14 @@
         </div>
         <div class="card-body">
             <div class="row align-items-end">
+                <div class="col-lg-3">
+                    <label class="small font-weight-bold">Tipo de Informe</label>
+                    <select class="form-control form-control-sm" id="tipo_reporte_vtas"
+                            onchange="cambiar_tipo_reporte_vtas()">
+                        <option value="1" selected>INFORME GENERAL DE VENTAS</option>
+                        <option value="2">RESUMEN SEMANAL</option>
+                    </select>
+                </div>
                 <div class="col-lg-2">
                     <label class="small font-weight-bold">Filtrar por</label>
                     <select class="form-control form-control-sm" id="tipo_filtro_vtas"
@@ -41,7 +49,8 @@
                 <div class="col-lg-4" id="filtro_semana_vtas" style="display:none;">
                     <label class="small font-weight-bold">Número de Semana (1-53)</label>
                     <input type="number" class="form-control form-control-sm" id="num_semana_vtas"
-                           min="1" max="53" value="<?= date('W'); ?>" style="max-width:120px;">
+                           min="1" max="53" value="<?= date('W'); ?>" style="max-width:120px;"
+                           onchange="buscar_vtas_con_filtro()">
                 </div>
                 <!-- Meses -->
                 <div class="col-lg-4" id="filtro_meses_vtas" style="display:none;">
@@ -62,6 +71,16 @@
                 </div>
 <script>
 function cambiar_tipo_filtro_vtas(){var t=$('#tipo_filtro_vtas').val();$('#filtro_dias_vtas,#filtro_semana_vtas,#filtro_meses_vtas').hide();if(t==='dias')$('#filtro_dias_vtas').show();if(t==='semana')$('#filtro_semana_vtas').show();if(t==='meses')$('#filtro_meses_vtas').show();}
+function cambiar_tipo_reporte_vtas(){
+    var es_semanal = $('#tipo_reporte_vtas').val() === '2';
+    if (es_semanal) {
+        $('#tipo_filtro_vtas').val('semana').prop('disabled', true);
+    } else {
+        $('#tipo_filtro_vtas').prop('disabled', false);
+    }
+    cambiar_tipo_filtro_vtas();
+    buscar_vtas_con_filtro();
+}
 function semana_a_fechas_vtas(a,s){var d=new Date(a,0,1+(s-1)*7),dow=d.getDay();if(dow===0)dow=7;d.setDate(d.getDate()+1-dow);var f=new Date(d);f.setDate(f.getDate()+6);return{inicio:d.toISOString().slice(0,10),fin:f.toISOString().slice(0,10)};}
 function buscar_vtas_con_filtro(){var t=$('#tipo_filtro_vtas').val(),a=new Date().getFullYear();if(t==='semana'){var s=parseInt($('#num_semana_vtas').val())||1,d=semana_a_fechas_vtas(a,s);$('#fi_vtas').val(d.inicio);$('#ff_vtas').val(d.fin);}else if(t==='meses'){var mi=parseInt($('#mes_ini_vtas').val()),mf=parseInt($('#mes_fin_vtas').val());$('#fi_vtas').val(a+'-'+String(mi).padStart(2,'0')+'-01');var ul=new Date(a,mf,0).getDate();$('#ff_vtas').val(a+'-'+String(mf).padStart(2,'0')+'-'+ul);}cargar_ventas_reporte();}
 $(function(){var h=new Date(),a=h.getFullYear(),m=String(h.getMonth()+1).padStart(2,'0'),d=String(h.getDate()).padStart(2,'0');$('#fi_vtas').val(a+'-'+m+'-'+d);$('#ff_vtas').val(a+'-'+m+'-'+d);});
@@ -96,15 +115,18 @@ $(function(){var h=new Date(),a=h.getFullYear(),m=String(h.getMonth()+1).padStar
             </div>
             <div class="row mt-2" id="btns_descarga_vtas" style="display:none;">
                 <div class="col-lg-12 text-right">
-                    <form id="form_vtas_pdf" method="post"
-                          action="<?= _SERVER_; ?>api.php?c=Reporte&a=descargar_ventas_pdf"
+                    <form id="form_vtas_pdf" method="get"
+                          action="<?= _SERVER_; ?>api.php"
                           target="_blank" style="display:inline;">
+                        <input type="hidden" name="c" value="Reporte">
+                        <input type="hidden" name="a" value="descargar_ventas_pdf">
                         <input type="hidden" name="fecha_inicio"  id="vtas_pdf_fi">
                         <input type="hidden" name="fecha_fin"     id="vtas_pdf_ff">
                         <input type="hidden" name="id_cliente"    id="vtas_pdf_cli">
                         <input type="hidden" name="id_tipo_tubo"  id="vtas_pdf_tipo">
                         <input type="hidden" name="tipo_filtro"   id="vtas_pdf_tipo_filtro">
                         <input type="hidden" name="num_semana"    id="vtas_pdf_num_semana">
+                        <input type="hidden" name="tipo_reporte"  id="vtas_pdf_tipo_reporte">
                         <button type="submit" class="btn btn-danger btn-sm mr-1">
                             <i class="fa fa-file-pdf-o"></i> Descargar PDF
                         </button>
@@ -116,6 +138,8 @@ $(function(){var h=new Date(),a=h.getFullYear(),m=String(h.getMonth()+1).padStar
                         <input type="hidden" name="fecha_fin"     id="vtas_excel_ff">
                         <input type="hidden" name="id_cliente"    id="vtas_excel_cli">
                         <input type="hidden" name="id_tipo_tubo"  id="vtas_excel_tipo">
+                        <input type="hidden" name="num_semana"    id="vtas_excel_num_semana">
+                        <input type="hidden" name="tipo_reporte"  id="vtas_excel_tipo_reporte">
                         <button type="submit" class="btn btn-success btn-sm">
                             <i class="fa fa-file-excel-o"></i> Descargar Excel
                         </button>

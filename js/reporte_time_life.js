@@ -2,12 +2,36 @@
  * Reporte Time Life Cliente
  */
 
+// ─── FILTROS DE FECHA ─────────────────────────────────────────────────────────
+function obtener_filtro_fechas_tl() {
+    return {
+        fecha_inicio: $('#tl_fecha_inicio').val() || '',
+        fecha_fin:    $('#tl_fecha_fin').val()    || ''
+    };
+}
+
+function fechas_defecto_tl() {
+    var hoy = new Date();
+    var pad = function(n) { return String(n).padStart(2, '0'); };
+    var inicio_mes = hoy.getFullYear() + '-' + pad(hoy.getMonth() + 1) + '-01';
+    var hoy_str    = hoy.getFullYear() + '-' + pad(hoy.getMonth() + 1) + '-' + pad(hoy.getDate());
+    return { inicio: inicio_mes, fin: hoy_str };
+}
+
+function limpiar_filtros_tl() {
+    $('#sel_cliente_tl').val('').trigger('change.select2');
+    var def = fechas_defecto_tl();
+    $('#tl_fecha_inicio').val(def.inicio);
+    $('#tl_fecha_fin').val(def.fin);
+    cargar_resumen_todos();
+}
+
 // ─── RESUMEN TODOS LOS CLIENTES ──────────────────────────────────────────────
 function cargar_resumen_todos() {
     $('#contenido_time_life').html('<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x text-primary"></i><div class="mt-2 text-muted small">Cargando clientes...</div></div>');
     $('#btns_descarga_tl').hide();
 
-    $.post(urlweb + 'api.php?c=Reporte&a=resumen_todos_clientes_tl', {}, function(resp) {
+    $.post(urlweb + 'api.php?c=Reporte&a=resumen_todos_clientes_tl', obtener_filtro_fechas_tl(), function(resp) {
         if (resp.result.code !== 1) {
             $('#contenido_time_life').html('<div class="alert alert-danger">Error al cargar datos.</div>');
             return;
@@ -87,7 +111,10 @@ function cargar_time_life_por_id(id_cliente) {
     $('#contenido_time_life').html('<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x text-primary"></i></div>');
     $('#btns_descarga_tl').hide();
 
-    $.post(urlweb + 'api.php?c=Reporte&a=datos_time_life', { id_cliente: id_cliente }, function(resp) {
+    var filtro = obtener_filtro_fechas_tl();
+    var params = Object.assign({ id_cliente: id_cliente }, filtro);
+
+    $.post(urlweb + 'api.php?c=Reporte&a=datos_time_life', params, function(resp) {
         if (resp.result.code !== 1) {
             $('#contenido_time_life').html('<div class="alert alert-danger">Error al cargar datos.</div>');
             return;
@@ -100,6 +127,10 @@ function cargar_time_life_por_id(id_cliente) {
 
         $('#tl_pdf_cliente').val(id_cliente);
         $('#tl_excel_cliente').val(id_cliente);
+        $('#tl_pdf_fecha_inicio').val(filtro.fecha_inicio);
+        $('#tl_pdf_fecha_fin').val(filtro.fecha_fin);
+        $('#tl_excel_fecha_inicio').val(filtro.fecha_inicio);
+        $('#tl_excel_fecha_fin').val(filtro.fecha_fin);
         $('#btns_descarga_tl').show();
 
         var html = '';

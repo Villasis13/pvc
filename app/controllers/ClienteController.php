@@ -1,6 +1,7 @@
 <?php
 require 'app/models/Cliente.php';
 require 'app/models/Proveedor.php';
+require 'app/models/Vendedor.php';
 require 'app/models/Builder.php';
 class ClienteController{
     private $cliente;
@@ -10,6 +11,7 @@ class ClienteController{
     private $validar;
     private $builder;
     private $proveedor;
+    private $vendedor;
     public function __construct()
     {
         $this->cliente = new Cliente();
@@ -19,6 +21,7 @@ class ClienteController{
         $this->validar = new Validar();
         $this->builder = new Builder();
         $this->proveedor = new Proveedor();
+        $this->vendedor = new Vendedor();
     }
 
     // ── Funciones para Cliente ────────────────────────────────────────────────
@@ -69,6 +72,7 @@ class ClienteController{
             $ok_data = true;
             $ok_data = $this->validar->validar_parametro('id_tipo_documento',        'POST', true,  $ok_data, 11,  'numero', 0);
             $ok_data = $this->validar->validar_parametro('cliente_numero_documento', 'POST', true,  $ok_data, 20,  'texto',  0);
+            $ok_data = $this->validar->validar_parametro('cliente_tipo',             'POST', true,  $ok_data, 2,   'texto',  0);
             $ok_data = $this->validar->validar_parametro('cliente_direccion',        'POST', false, $ok_data, 200, 'texto',  0);
             $ok_data = $this->validar->validar_parametro('cliente_referencia',       'POST', false, $ok_data, 400, 'texto',  0);
             $ok_data = $this->validar->validar_parametro('cliente_ciudad',           'POST', false, $ok_data, 200, 'texto',  0);
@@ -89,6 +93,7 @@ class ClienteController{
                 $model->id_tipo_documento        = $_POST['id_tipo_documento'];
                 $model->cliente_numero_documento = $_POST['cliente_numero_documento'];
                 $model->cliente_razon_social     = $_POST['cliente_razon_social'];
+                $model->cliente_tipo             = $_POST['cliente_tipo'];
                 $model->cliente_direccion        = $_POST['cliente_direccion'];
                 $model->cliente_referencia       = $_POST['cliente_referencia'];
                 $model->cliente_ciudad           = $_POST['cliente_ciudad'];
@@ -349,5 +354,120 @@ class ClienteController{
             $message = $e->getMessage();
         }
         echo json_encode(array("result" => array("code" => $result, "message" => $message, "proveedor" => $proveedor)));
+    }
+
+
+
+    // ── Funciones para Vendedor ─────────────────────────────────────────────────
+    public function vendedores(){
+        try{
+            $this->nav = new Navbar();
+            $navs = $this->nav->listar_menus($this->encriptar->desencriptar($_SESSION['ru'],_FULL_KEY_));
+            $vendedores = $this->vendedor->listar_vendedores();
+            require _VIEW_PATH_ . 'header.php';
+            require _VIEW_PATH_ . 'navbar.php';
+            require _VIEW_PATH_ . 'cliente/vendedores.php';
+            require _VIEW_PATH_ . 'footer.php';
+        } catch (Throwable $e){
+            //En caso de errores insertamos el error generado y redireccionamos a la vista de inicio
+            $this->log->insertar($e->getMessage(), get_class($this).'|'.__FUNCTION__);
+            echo "<script language=\"javascript\">alert(\"Error Al Mostrar Contenido. Redireccionando Al Inicio\");</script>";
+            echo "<script language=\"javascript\">window.location.href=\"". _SERVER_ ."\";</script>";
+        }
+    }
+    public function guardar_nuevo_vendedor() {
+        $result  = 2;
+        $message = 'OK';
+        try {
+            $ok_data = true;
+            $ok_data = $this->validar->validar_parametro('vendedor_nombre', 'POST', true, $ok_data, 150, 'texto', 0);
+
+            if ($ok_data) {
+                if ($this->vendedor->validar_nombre(trim($_POST['vendedor_nombre']))) {
+                    $result  = 3;
+                    $message = "Ya existe un vendedor con este nombre registrado";
+                } else {
+                    $model = new Vendedor();
+                    $model->vendedor_nombre = trim($_POST['vendedor_nombre']);
+                    $model->vendedor_estado = 1;
+                    $result = $this->vendedor->guardar_vendedor($model);
+                }
+            } else {
+                $result  = 6;
+                $message = "Integridad de datos fallida. Algún parámetro se está enviando mal";
+            }
+        } catch (Exception $e) {
+            $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);
+            $message = $e->getMessage();
+        }
+        echo json_encode(array("result" => array("code" => $result, "message" => $message)));
+    }
+    public function guardar_edicion_vendedor() {
+        $vendedor = [];
+        $result   = 2;
+        $message  = 'OK';
+        try {
+            $ok_data = true;
+            $ok_data = $this->validar->validar_parametro('id_vendedor',     'POST', true, $ok_data, 11,  'numero', 0);
+            $ok_data = $this->validar->validar_parametro('vendedor_nombre', 'POST', true, $ok_data, 150, 'texto',  0);
+
+            if ($ok_data) {
+                if ($this->vendedor->validar_nombre_edicion(trim($_POST['vendedor_nombre']), $_POST['id_vendedor'])) {
+                    $result  = 3;
+                    $message = "Ya existe un vendedor con este nombre registrado";
+                } else {
+                    $model = new Vendedor();
+                    $model->id_vendedor     = $_POST['id_vendedor'];
+                    $model->vendedor_nombre = trim($_POST['vendedor_nombre']);
+                    $model->vendedor_estado = 1;
+                    $result = $this->vendedor->guardar_vendedor($model);
+                    if ($result == 1) {
+                        $vendedor = $this->vendedor->listar_vendedor($_POST['id_vendedor']);
+                    }
+                }
+            } else {
+                $result  = 6;
+                $message = "Integridad de datos fallida. Algún parámetro se está enviando mal";
+            }
+        } catch (Exception $e) {
+            $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);
+            $message = $e->getMessage();
+        }
+        echo json_encode(array("result" => array("code" => $result, "message" => $message, "vendedor" => $vendedor)));
+    }
+    public function cambiarEstadoVendedor(){
+        try{
+            $result = 2;
+            $message = "";
+
+            $ok_data = true;
+            $ok_data = $this->validar->validar_parametro('id_ven', 'POST',false,$ok_data,11,'numero',0);
+            $ok_data = $this->validar->validar_parametro('estat', 'POST',false,$ok_data,11,'numero',0);
+            if($ok_data){
+
+                $this->builder->beginTransaction();
+
+                $result = $this->builder->update("vendedores", array(
+                    'vendedor_estado' => $_POST['estat'],
+                ),array(
+                    'id_vendedor'=> $_POST['id_ven']
+                ));
+
+                if ($result == 1){
+                    $result = 1;
+                    $message = ($_POST['estat'] == 1) ? "Vendedor activado correctamente." : "Vendedor deshabilitado correctamente.";
+                    $this->builder->commit();
+                }else{
+                    $this->builder->rollBack();
+                    $message = "Ocurrió un error al cambiar el estado del vendedor.";
+                }
+            }else{
+                $message = "Integridad de datos fallida. Algún parametro se está enviando mal";
+            }
+        } catch (Exception $e){
+            $this->builder->rollBack();
+            $this->log->insertar($e->getMessage(), get_class($this).'|'.__FUNCTION__);
+        }
+        echo json_encode(array("result" => array("code" => $result,'message'=>$message)));
     }
 }

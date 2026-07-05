@@ -254,9 +254,21 @@ class DespachosController {
                     $pdf->SetFont('Helvetica', '', 6.5);
                     $pdf->MultiCell($tw - $wld, 3.5, $u8($primera_venta['direccion']), 0, 'L');
                 }
-                if (!empty($cli['telefono'])) {
+                if (!empty($primera_venta['distrito'])) {
+                    $pdf->SetFont('Helvetica', 'B', 6.5);
+                    $lbl_dis = $u8('Distrito: ');
+                    $wldi = $pdf->GetStringWidth($lbl_dis);
+                    $pdf->Cell($wldi, 3.5, $lbl_dis, 0, 0, 'L');
                     $pdf->SetFont('Helvetica', '', 6.5);
-                    $pdf->Cell($tw, 3.5, 'Contacto: ' . $u8($cli['telefono']), 0, 1, 'L');
+                    $pdf->MultiCell($tw - $wldi, 3.5, $u8($primera_venta['distrito']), 0, 'L');
+                }
+                if (!empty($cli['telefono'])) {
+                    $pdf->SetFont('Helvetica', 'B', 6.5);
+                    $lbl_con = $u8('Contacto: ');
+                    $wlc = $pdf->GetStringWidth($lbl_con);
+                    $pdf->Cell($wlc, 3.5, $lbl_con, 0, 0, 'L');
+                    $pdf->SetFont('Helvetica', '', 6.5);
+                    $pdf->MultiCell($tw - $wlc, 3.5, $u8($cli['telefono']), 0, 'L');
                 }
                 $pdf->SetTextColor(0, 0, 0);
                 $pdf->Ln(1);
@@ -316,8 +328,12 @@ class DespachosController {
                         if ($alt) $pdf->SetFillColor(242, 242, 242);
                         else      $pdf->SetFillColor(255, 255, 255);
                         $pdf->SetFont('Helvetica', '', 7);
+                        $medida_txt = trim($it['medida_valor'] ?? '');
+                        if ($medida_txt !== '' && substr($medida_txt, -1) !== '"') {
+                            $medida_txt .= '"';
+                        }
                         $pdf->Cell($wt1, 4.5, $u8($it['tipo_tubo_nombre'] ?? ''), 0, 0, 'L', $alt);
-                        $pdf->Cell($wt2, 4.5, $u8($it['medida_valor'] ?? ''),     0, 0, 'C', $alt);
+                        $pdf->Cell($wt2, 4.5, $u8($medida_txt),                   0, 0, 'C', $alt);
                         $pdf->Cell($wt3, 4.5, number_format($cant),               0, 1, 'C', $alt);
                         $alt = !$alt;
                     }
@@ -366,11 +382,11 @@ class DespachosController {
 
                 // ── FIRMAS ────────────────────────────────────────────────
                 $lineY = function($label, $nombre = '') use (&$pdf, $tw, $lx, $u8) {
-                    $pdf->Ln(6);
+                    $pdf->Ln(15);
                     $pdf->SetDrawColor(60, 60, 60);
                     $cx = $lx + ($tw / 2);
                     $pdf->Line($cx - 18, $pdf->GetY(), $cx + 18, $pdf->GetY());
-                    $pdf->Ln(1);
+                    $pdf->Ln(1.5);
                     if ($nombre !== '') {
                         $pdf->SetFont('Helvetica', 'B', 6.5);
                         $pdf->SetTextColor(0, 0, 0);
@@ -380,7 +396,7 @@ class DespachosController {
                     $pdf->SetTextColor(60, 60, 60);
                     $pdf->Cell($tw, 3, $u8($label), 0, 1, 'C');
                     $pdf->SetTextColor(0, 0, 0);
-                    $pdf->Ln(1);
+                    $pdf->Ln(2);
                 };
                 $lineY('Entregado(a) Despacho', $d->despacho_despachador ?? '');
                 $lineY('Conductor - Nombre',    $d->despacho_transportista ?? '');

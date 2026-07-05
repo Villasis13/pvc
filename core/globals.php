@@ -44,7 +44,7 @@ define('_VIEW_PATH_', 'app/view/');
 define('_LIBS_', 'libs/');
 //Tiempo de Cookies
 //$tiempo_cookie = dias * horas * minutos * segundos;
-define('_TIEMPO_COOKIE',1 * 1 * 60 * 60);
+define('_TIEMPO_COOKIE',1 * 24 * 60 * 60);
 //Version
 define('_VERSION_','0.1');
 define('_MYSITE_','https://bufeotec.com');

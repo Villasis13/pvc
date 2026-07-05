@@ -56,12 +56,17 @@ function cargar_ventas_reporte() {
 
             var ventas = resp.result.data || [];
 
+            var tipo_reporte = $('#tipo_reporte_vtas').val() || '1';
+
             $('#vtas_pdf_fi').val(fi);    $('#vtas_pdf_ff').val(ff);
             $('#vtas_pdf_cli').val(id_cliente); $('#vtas_pdf_tipo').val(id_tipo);
             $('#vtas_pdf_tipo_filtro').val($('#tipo_filtro_vtas').val() || '');
             $('#vtas_pdf_num_semana').val($('#tipo_filtro_vtas').val() === 'semana' ? ($('#num_semana_vtas').val() || 0) : 0);
+            $('#vtas_pdf_tipo_reporte').val(tipo_reporte);
             $('#vtas_excel_fi').val(fi);  $('#vtas_excel_ff').val(ff);
             $('#vtas_excel_cli').val(id_cliente); $('#vtas_excel_tipo').val(id_tipo);
+            $('#vtas_excel_num_semana').val($('#tipo_filtro_vtas').val() === 'semana' ? ($('#num_semana_vtas').val() || 0) : 0);
+            $('#vtas_excel_tipo_reporte').val(tipo_reporte);
             $('#btns_descarga_vtas').show();
 
             if (ventas.length === 0) {

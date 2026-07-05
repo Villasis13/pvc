@@ -107,9 +107,11 @@ $(function(){ var h = new Date(); var a=h.getFullYear(),m=String(h.getMonth()+1)
 </script>
             <div class="row mt-2" id="btns_descarga_prod" style="display:none;">
                 <div class="col-lg-12 text-right">
-                    <form id="form_prod_pdf" method="post"
-                          action="<?= _SERVER_; ?>api.php?c=Reporte&a=descargar_produccion_pdf"
+                    <form id="form_prod_pdf" method="get"
+                          action="<?= _SERVER_; ?>api.php"
                           target="_blank" style="display:inline;">
+                        <input type="hidden" name="c" value="Reporte">
+                        <input type="hidden" name="a" value="descargar_produccion_pdf">
                         <input type="hidden" name="fecha_inicio" id="prod_pdf_fi">
                         <input type="hidden" name="fecha_fin"    id="prod_pdf_ff">
                         <button type="submit" class="btn btn-danger btn-sm mr-1">

@@ -495,9 +495,250 @@ class Reporte{
         }
     }
 
-    // ── Time Life Cliente ─────────────────────────────────────────────────────
-    public function datos_time_life_cliente($id_cliente) {
+    // ── Resumen Semanal de Ventas (Lunes a Sábado) ──────────────────────────────
+    // Columnas fijas de tipo/medida de tubo, en el orden exacto solicitado
+    public static function columnas_resumen_semanal() {
+        return [
+            ['tipo' => 'SAP', 'medida' => '1"'],
+            ['tipo' => 'SAP', 'medida' => '1/2"'],
+            ['tipo' => 'SAP', 'medida' => '3/4"'],
+            ['tipo' => 'SAP', 'medida' => '2"'],
+            ['tipo' => 'SAL', 'medida' => '2"'],
+            ['tipo' => 'SAL', 'medida' => '4"'],
+            ['tipo' => 'SEL', 'medida' => '5/8"'],
+            ['tipo' => 'SEL', 'medida' => '3/4"'],
+            ['tipo' => 'SEL', 'medida' => '1"'],
+        ];
+    }
+
+    public function datos_resumen_semanal_ventas($fecha_lunes, $fecha_sabado) {
         try {
+            $columnas = self::columnas_resumen_semanal();
+            $col_key  = fn($tipo, $medida) => trim($tipo) . '|' . rtrim(trim($medida ?? ''), '"') . '"';
+
+            $vacio_cant = [];
+            foreach ($columnas as $c) $vacio_cant[$col_key($c['tipo'], $c['medida'])] = 0;
+
+            // Días Lunes a Sábado
+            $dias_labels = ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'];
+            $dias = [];
+            $dt   = new \DateTime($fecha_lunes);
+            for ($i = 0; $i < 6; $i++) {
+                $f = $dt->format('Y-m-d');
+                $dias[$f] = [
+                    'fecha'      => $f,
+                    'label'      => $dias_labels[$i] . '-' . $dt->format('d'),
+                    'importe'    => 0.0,
+                    'cantidades' => $vacio_cant,
+                ];
+                $dt->modify('+1 day');
+            }
+
+            // Cabecera de ventas de la semana (Lunes a Sábado)
+            $stm = $this->pdo->prepare(
+                'SELECT v.id_venta, v.venta_fecha, v.venta_tipo_venta, v.venta_total,
+                        v.id_cliente, c.cliente_tipo
+                 FROM ventas v
+                 INNER JOIN clientes c ON v.id_cliente = c.id_cliente
+                 WHERE v.venta_estado = 1 AND v.venta_fecha BETWEEN ? AND ?'
+            );
+            $stm->execute([$fecha_lunes, $fecha_sabado]);
+            $ventas = $stm->fetchAll();
+
+            $subtotal_importe     = 0.0;
+            $pago_credito_importe = 0.0;
+            $resumen_tipo = [
+                'CD'  => ['clientes' => [], 'volumen' => 0, 'soles' => 0.0],
+                'FE'  => ['clientes' => [], 'volumen' => 0, 'soles' => 0.0],
+                'RE'  => ['clientes' => [], 'volumen' => 0, 'soles' => 0.0],
+                'OB'  => ['clientes' => [], 'volumen' => 0, 'soles' => 0.0],
+                'SIN' => ['clientes' => [], 'volumen' => 0, 'soles' => 0.0],
+            ];
+
+            foreach ($ventas as $v) {
+                $tipo_cli = isset($resumen_tipo[$v->cliente_tipo]) ? $v->cliente_tipo : 'SIN';
+                $resumen_tipo[$tipo_cli]['clientes'][$v->id_cliente] = true;
+                $resumen_tipo[$tipo_cli]['soles'] += (float) $v->venta_total;
+
+                if ($v->venta_tipo_venta === 'credito') {
+                    $pago_credito_importe += (float) $v->venta_total;
+                } else {
+                    if (isset($dias[$v->venta_fecha])) {
+                        $dias[$v->venta_fecha]['importe'] += (float) $v->venta_total;
+                    }
+                    $subtotal_importe += (float) $v->venta_total;
+                }
+            }
+
+            // Detalle de productos de la semana (Lunes a Sábado)
+            $stm = $this->pdo->prepare(
+                'SELECT v.venta_fecha, v.venta_tipo_venta, v.id_cliente, c.cliente_tipo,
+                        vd.detalle_cantidad, tt.tipo_tubo_nombre, mt.medida_valor
+                 FROM ventas v
+                 INNER JOIN clientes c       ON v.id_cliente = c.id_cliente
+                 INNER JOIN venta_detalle vd ON v.id_venta    = vd.id_venta
+                 INNER JOIN tipos_tubo tt    ON vd.id_tipo_tubo = tt.id_tipo_tubo
+                 INNER JOIN medidas_tubo mt  ON vd.id_medida    = mt.id_medida
+                 WHERE v.venta_estado = 1 AND v.venta_fecha BETWEEN ? AND ?'
+            );
+            $stm->execute([$fecha_lunes, $fecha_sabado]);
+            $detalles = $stm->fetchAll();
+
+            $cantidades_subtotal     = $vacio_cant;
+            $cantidades_pago_credito = $vacio_cant;
+
+            foreach ($detalles as $d) {
+                $k = $col_key($d->tipo_tubo_nombre, $d->medida_valor);
+                if (!array_key_exists($k, $vacio_cant)) continue; // producto fuera de las 9 columnas fijas
+                $cant = (float) $d->detalle_cantidad;
+
+                $tipo_cli = isset($resumen_tipo[$d->cliente_tipo]) ? $d->cliente_tipo : 'SIN';
+                $resumen_tipo[$tipo_cli]['volumen'] += $cant;
+
+                if ($d->venta_tipo_venta === 'credito') {
+                    $cantidades_pago_credito[$k] += $cant;
+                } else {
+                    if (isset($dias[$d->venta_fecha])) {
+                        $dias[$d->venta_fecha]['cantidades'][$k] += $cant;
+                    }
+                    $cantidades_subtotal[$k] += $cant;
+                }
+            }
+
+            $cantidades_totales = $vacio_cant;
+            foreach ($vacio_cant as $k => $v0) {
+                $cantidades_totales[$k] = $cantidades_subtotal[$k] + $cantidades_pago_credito[$k];
+            }
+
+            // Consolidar resumen por tipo de cliente (solo contar clientes distintos)
+            $total_clientes = 0; $total_volumen = 0; $total_soles = 0.0;
+            foreach ($resumen_tipo as $tipo => &$r) {
+                $r['clientes'] = count($r['clientes']);
+                $total_clientes += $r['clientes'];
+                $total_volumen  += $r['volumen'];
+                $total_soles    += $r['soles'];
+            }
+            unset($r);
+
+            return [
+                'dias'         => array_values($dias),
+                'columnas'     => $columnas,
+                'col_key'      => $col_key,
+                'subtotal'     => ['importe' => $subtotal_importe,     'cantidades' => $cantidades_subtotal],
+                'pago_credito' => ['importe' => $pago_credito_importe, 'cantidades' => $cantidades_pago_credito],
+                'totales'      => ['importe' => $subtotal_importe + $pago_credito_importe, 'cantidades' => $cantidades_totales],
+                'resumen_tipo' => $resumen_tipo,
+                'total_tipo'   => ['clientes' => $total_clientes, 'volumen' => $total_volumen, 'soles' => $total_soles],
+            ];
+        } catch (Throwable $e) {
+            $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);
+            return null;
+        }
+    }
+
+    // ── Time Life Cliente ─────────────────────────────────────────────────────
+    // ── Saldo por entregar/recoger por tipo de tubo (kardex Time Life) ─────────
+    public function datos_time_life_saldo($id_cliente, $fecha_inicio, $fecha_fin) {
+        try {
+            $stm = $this->pdo->prepare(
+                'SELECT c.*, COALESCE(c.cliente_razon_social,
+                    CONCAT(c.cliente_nombre," ",c.cliente_apellidos)) AS cliente_label
+                 FROM clientes c WHERE c.id_cliente = ? LIMIT 1'
+            );
+            $stm->execute([$id_cliente]);
+            $cliente = $stm->fetch();
+            if (!$cliente) return ['cliente' => null, 'grupos' => []];
+
+            $normalizar = function ($tipo, $medida) {
+                $medida = rtrim(trim($medida ?? ''), '"');
+                return trim(trim($tipo ?? '') . ' ' . $medida . '"');
+            };
+
+            // Ventas (ingresos) del período
+            $stm = $this->pdo->prepare(
+                'SELECT v.venta_correlativo, v.venta_fecha, v.venta_tipo_entrega,
+                        vd.detalle_cantidad, vd.detalle_precio,
+                        tt.tipo_tubo_nombre, mt.medida_valor
+                 FROM ventas v
+                 INNER JOIN venta_detalle vd ON v.id_venta = vd.id_venta
+                 INNER JOIN tipos_tubo   tt  ON vd.id_tipo_tubo = tt.id_tipo_tubo
+                 INNER JOIN medidas_tubo mt  ON vd.id_medida    = mt.id_medida
+                 WHERE v.id_cliente = ? AND v.venta_estado = 1
+                   AND v.venta_fecha BETWEEN ? AND ?
+                 ORDER BY v.venta_fecha ASC, v.id_venta ASC'
+            );
+            $stm->execute([$id_cliente, $fecha_inicio, $fecha_fin]);
+            $ventas = $stm->fetchAll();
+
+            // Despachos (egresos) del período
+            $stm = $this->pdo->prepare(
+                'SELECT d.despacho_correlativo, d.despacho_fecha, dd.cantidades_json
+                 FROM despacho_detalle dd
+                 INNER JOIN despachos d ON dd.id_despacho = d.id_despacho
+                 INNER JOIN ventas    v ON dd.id_venta    = v.id_venta
+                 WHERE v.id_cliente = ?
+                   AND d.despacho_fecha BETWEEN ? AND ?
+                 ORDER BY d.despacho_fecha ASC, d.id_despacho ASC'
+            );
+            $stm->execute([$id_cliente, $fecha_inicio, $fecha_fin]);
+            $despachos = $stm->fetchAll();
+
+            $grupos = [];
+            foreach ($ventas as $v) {
+                $key = $normalizar($v->tipo_tubo_nombre, $v->medida_valor);
+                if (!isset($grupos[$key])) $grupos[$key] = ['tipo_tubo' => $key, 'movimientos' => []];
+                $cant   = (float) $v->detalle_cantidad;
+                $precio = (float) $v->detalle_precio;
+                $grupos[$key]['movimientos'][] = [
+                    'fecha'         => $v->venta_fecha,
+                    'recibo'        => $v->venta_correlativo,
+                    'tipo'          => 'venta',
+                    'cantidad'      => $cant,
+                    'importe'       => $cant * $precio,
+                    'precio_unidad' => $precio,
+                    'modalidad'     => $v->venta_tipo_entrega,
+                ];
+            }
+            foreach ($despachos as $d) {
+                $items = $d->cantidades_json ? json_decode($d->cantidades_json, true) : [];
+                foreach ((array) $items as $it) {
+                    $cant = (float) ($it['cantidad'] ?? 0);
+                    if ($cant <= 0) continue;
+                    $key = $normalizar($it['tipo_tubo_nombre'] ?? '', $it['medida_valor'] ?? '');
+                    if (trim($key, ' "') === '') continue;
+                    if (!isset($grupos[$key])) $grupos[$key] = ['tipo_tubo' => $key, 'movimientos' => []];
+                    $grupos[$key]['movimientos'][] = [
+                        'fecha'         => $d->despacho_fecha,
+                        'recibo'        => $d->despacho_correlativo,
+                        'tipo'          => 'despacho',
+                        'cantidad'      => -$cant,
+                        'importe'       => null,
+                        'precio_unidad' => null,
+                        'modalidad'     => null,
+                    ];
+                }
+            }
+
+            foreach ($grupos as &$g) {
+                usort($g['movimientos'], fn($a, $b) => strtotime($a['fecha']) <=> strtotime($b['fecha']));
+                $saldo = 0;
+                foreach ($g['movimientos'] as $m) $saldo += $m['cantidad'];
+                $g['saldo_final'] = $saldo;
+            }
+            unset($g);
+            ksort($grupos);
+
+            return ['cliente' => $cliente, 'grupos' => $grupos];
+        } catch (Throwable $e) {
+            $this->log->insertar($e->getMessage(), get_class($this).'|'.__FUNCTION__);
+            return ['cliente' => null, 'grupos' => []];
+        }
+    }
+
+    public function datos_time_life_cliente($id_cliente, $fecha_inicio = null, $fecha_fin = null) {
+        try {
+            $con_fecha = !empty($fecha_inicio) && !empty($fecha_fin);
+
             // Datos del cliente
             $stm = $this->pdo->prepare(
                 'SELECT c.*, COALESCE(c.cliente_razon_social,
@@ -508,16 +749,17 @@ class Reporte{
             $cliente = $stm->fetch();
 
             // Ventas
-            $stm = $this->pdo->prepare(
-                'SELECT v.id_venta, v.venta_correlativo, v.venta_fecha,
+            $sql_v    = 'SELECT v.id_venta, v.venta_correlativo, v.venta_fecha,
                         v.venta_fecha_despacho, v.venta_total, v.venta_estado,
                         v.venta_despachada, v.venta_comprobante_tipo, v.venta_tipo_venta,
                         v.venta_direccion, v.venta_observaciones
                  FROM ventas v
-                 WHERE v.id_cliente = ?
-                 ORDER BY v.venta_fecha DESC, v.id_venta DESC'
-            );
-            $stm->execute([$id_cliente]);
+                 WHERE v.id_cliente = ?'
+                 . ($con_fecha ? ' AND v.venta_fecha BETWEEN ? AND ?' : '') .
+                 ' ORDER BY v.venta_fecha DESC, v.id_venta DESC';
+            $params_v = $con_fecha ? [$id_cliente, $fecha_inicio, $fecha_fin] : [$id_cliente];
+            $stm = $this->pdo->prepare($sql_v);
+            $stm->execute($params_v);
             $ventas = $stm->fetchAll();
 
             // Detalles por venta
@@ -536,29 +778,31 @@ class Reporte{
             }
 
             // Despachos
-            $stm = $this->pdo->prepare(
-                'SELECT DISTINCT d.id_despacho, d.despacho_correlativo, d.despacho_fecha,
+            $sql_d    = 'SELECT DISTINCT d.id_despacho, d.despacho_correlativo, d.despacho_fecha,
                         d.despacho_transportista, d.despacho_estado, dd.detalle_direccion,
                         v.venta_correlativo
                  FROM despacho_detalle dd
                  INNER JOIN despachos d ON dd.id_despacho = d.id_despacho
                  INNER JOIN ventas    v ON dd.id_venta    = v.id_venta
-                 WHERE v.id_cliente = ?
-                 ORDER BY d.despacho_fecha DESC, d.id_despacho DESC'
-            );
-            $stm->execute([$id_cliente]);
+                 WHERE v.id_cliente = ?'
+                 . ($con_fecha ? ' AND d.despacho_fecha BETWEEN ? AND ?' : '') .
+                 ' ORDER BY d.despacho_fecha DESC, d.id_despacho DESC';
+            $params_d = $con_fecha ? [$id_cliente, $fecha_inicio, $fecha_fin] : [$id_cliente];
+            $stm = $this->pdo->prepare($sql_d);
+            $stm->execute($params_d);
             $despachos = $stm->fetchAll();
 
             // Pagos
-            $stm = $this->pdo->prepare(
-                'SELECT vp.id_venta_pago, vp.id_venta, vp.pago_tipo, vp.pago_monto,
+            $sql_p    = 'SELECT vp.id_venta_pago, vp.id_venta, vp.pago_tipo, vp.pago_monto,
                         vp.pago_creacion, v.venta_correlativo
                  FROM venta_pagos vp
                  INNER JOIN ventas v ON vp.id_venta = v.id_venta
-                 WHERE v.id_cliente = ?
-                 ORDER BY vp.pago_creacion DESC'
-            );
-            $stm->execute([$id_cliente]);
+                 WHERE v.id_cliente = ?'
+                 . ($con_fecha ? ' AND DATE(vp.pago_creacion) BETWEEN ? AND ?' : '') .
+                 ' ORDER BY vp.pago_creacion DESC';
+            $params_p = $con_fecha ? [$id_cliente, $fecha_inicio, $fecha_fin] : [$id_cliente];
+            $stm = $this->pdo->prepare($sql_p);
+            $stm->execute($params_p);
             $pagos = $stm->fetchAll();
 
             return compact('cliente', 'ventas', 'despachos', 'pagos');
@@ -569,8 +813,10 @@ class Reporte{
     }
 
     // ── Resumen de todos los clientes para Time Life ──────────────────────────
-    public function resumen_todos_clientes_tl() {
+    public function resumen_todos_clientes_tl($fecha_inicio = null, $fecha_fin = null) {
         try {
+            $con_fecha = !empty($fecha_inicio) && !empty($fecha_fin);
+            $join_fecha = $con_fecha ? ' AND v.venta_fecha BETWEEN ? AND ?' : '';
             $sql = 'SELECT c.id_cliente,
                            COALESCE(c.cliente_razon_social,
                                CONCAT(c.cliente_nombre," ",c.cliente_apellidos)) AS cliente_label,
@@ -581,12 +827,12 @@ class Reporte{
                            SUM(CASE WHEN v.venta_estado=0 THEN 1 ELSE 0 END) AS ventas_anuladas,
                            MAX(v.venta_fecha) AS ultima_venta
                     FROM clientes c
-                    LEFT JOIN ventas v ON c.id_cliente = v.id_cliente
+                    LEFT JOIN ventas v ON c.id_cliente = v.id_cliente' . $join_fecha . '
                     WHERE c.cliente_estado = 1
                     GROUP BY c.id_cliente
                     ORDER BY cliente_label ASC';
             $stm = $this->pdo->prepare($sql);
-            $stm->execute();
+            $stm->execute($con_fecha ? [$fecha_inicio, $fecha_fin] : []);
             return $stm->fetchAll();
         } catch (Throwable $e) {
             $this->log->insertar($e->getMessage(), get_class($this).'|'.__FUNCTION__);

@@ -94,6 +94,7 @@ class Cliente{
                     id_tipo_documento = ?,
                     cliente_numero_documento = ?,
                     cliente_razon_social = ?,
+                    cliente_tipo = ?,
                     cliente_nombre = ?,
                         cliente_apellidos = ?,
                         cliente_direccion = ?,
@@ -110,6 +111,7 @@ class Cliente{
                         $model->id_tipo_documento,
                         $model->cliente_numero_documento,
                         $model->cliente_razon_social,
+                        $model->cliente_tipo,
                         $model->cliente_nombre,
                         $model->cliente_apellidos,
                         $model->cliente_direccion,
@@ -129,12 +131,13 @@ class Cliente{
                 if(isset($cliente->id_cliente)){
                     return 3;
                 } else {
-                    $sql = 'insert into clientes (id_tipo_documento, cliente_numero_documento, cliente_razon_social, cliente_nombre, cliente_apellidos, cliente_direccion, cliente_referencia, cliente_ciudad, cliente_telefono_1, cliente_telefono_2, cliente_recomendacion, cliente_lugar_trabajo, cliente_comentarios, cliente_microtine) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+                    $sql = 'insert into clientes (id_tipo_documento, cliente_numero_documento, cliente_razon_social, cliente_tipo, cliente_nombre, cliente_apellidos, cliente_direccion, cliente_referencia, cliente_ciudad, cliente_telefono_1, cliente_telefono_2, cliente_recomendacion, cliente_lugar_trabajo, cliente_comentarios, cliente_microtine) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
                     $stm = $this->pdo->prepare($sql);
                     $stm->execute([
                         $model->id_tipo_documento,
                         $model->cliente_numero_documento,
                         $model->cliente_razon_social,
+                        $model->cliente_tipo,
                         $model->cliente_nombre,
                         $model->cliente_apellidos,
                         $model->cliente_direccion,

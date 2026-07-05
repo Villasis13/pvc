@@ -84,37 +84,6 @@ class Venta {
             return 1;
         }
     }
-    public function generar_correlativo_comprobante($tipo) {
-        try {
-            $this->pdo->prepare(
-                'UPDATE venta_correlativos SET ultimo_numero = ultimo_numero + 1 WHERE tipo = ?'
-            )->execute([$tipo]);
-            $stm = $this->pdo->prepare(
-                'SELECT ultimo_numero FROM venta_correlativos WHERE tipo = ? LIMIT 1'
-            );
-            $stm->execute([$tipo]);
-            $row   = $stm->fetch();
-            $num   = $row ? (int)$row->ultimo_numero : 1;
-            $serie = ($tipo === 'factura') ? 'F001' : 'B001';
-            return $serie . '-' . str_pad($num, 8, '0', STR_PAD_LEFT);
-        } catch (Throwable $e) {
-            $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);
-            return ($tipo === 'factura' ? 'F001' : 'B001') . '-00000001';
-        }
-    }
-    public function ultimo_numero_correlativo($tipo) {
-        try {
-            $stm = $this->pdo->prepare(
-                'SELECT ultimo_numero FROM venta_correlativos WHERE tipo = ? LIMIT 1'
-            );
-            $stm->execute([$tipo]);
-            $row = $stm->fetch();
-            return $row ? (int)$row->ultimo_numero : 1;
-        } catch (Throwable $e) {
-            $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);
-            return 1;
-        }
-    }
     public function obtener_stock_por_valor($id_tipo_tubo, $medida_valor) {
         try {
             $sql = 'SELECT st.stock_cantidad
@@ -135,6 +104,15 @@ class Venta {
         try {
             $this->pdo->beginTransaction();
 
+            // 0. Incrementar de forma atómica el correlativo del comprobante (boleta/factura)
+            $tipo_comp = $cabecera['venta_comprobante_tipo'];
+            $this->pdo->prepare('UPDATE venta_correlativos SET ultimo_numero = ultimo_numero + 1 WHERE tipo = ?')
+                      ->execute([$tipo_comp]);
+            $stm_num = $this->pdo->prepare('SELECT ultimo_numero FROM venta_correlativos WHERE tipo = ? LIMIT 1');
+            $stm_num->execute([$tipo_comp]);
+            $row_num = $stm_num->fetch();
+            $correlativo_num = $row_num ? (int) $row_num->ultimo_numero : 1;
+
             // 1. Insertar cabecera
             $sql = 'INSERT INTO ventas
                     (venta_correlativo, venta_correlativo_num, venta_serie,
@@ -148,7 +126,7 @@ class Venta {
             $stm = $this->pdo->prepare($sql);
             $stm->execute([
                 $cabecera['venta_correlativo'],
-                $cabecera['venta_correlativo_num'],
+                $correlativo_num,
                 $cabecera['venta_serie'],
                 $cabecera['venta_comprobante_tipo'],
                 $cabecera['id_cliente'],
