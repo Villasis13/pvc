@@ -251,14 +251,21 @@ class VentasController {
             $total     = (float)($venta->venta_total ?: 0);
             $condicion = strtoupper($venta->venta_tipo_venta ?? 'CONTADO');
             $en_letras = 'SON: ' . $this->numero_a_letras($total);
+            $tipo_doc_texto = $es_factura ? 'FACTURA ELECTRÓNICA' : 'BOLETA DE VENTA ELECTRÓNICA';
+            $bancos_cta = [
+                ['nombre' => 'BCP',       'soles' => '390-1734749-0-08',     'cci' => '002-390-001734749008-32'],
+                ['nombre' => 'BBVA',      'soles' => '0011-0305-0100007248', 'cci' => '011-305-000100007248-06'],
+                ['nombre' => 'INTERBANK', 'soles' => '740-300-2943996',      'cci' => '003-740-003002943996-82'],
+            ];
 
             // ════════════════════════════════════════════════════════════════
-            // TICKET 80mm  (solo para tipo=recibo)
+            // TICKET 80mm  (tipo=recibo y tipo=comprobante)
             // ════════════════════════════════════════════════════════════════
-            if ($tipo === 'recibo') {
+            if ($tipo === 'recibo' || $tipo === 'comprobante') {
+                $es_comprobante = $tipo === 'comprobante';
                 $dir_ent = trim(($venta->venta_direccion ?? '') . ($venta->venta_distrito ? ', ' . $venta->venta_distrito : ''));
 
-                $pdf = new \FPDF('P', 'mm', [80, 250]);
+                $pdf = new \FPDF('P', 'mm', [80, $es_comprobante ? 350 : 250]);
                 $pdf->SetMargins(4, 4, 4);
                 $pdf->AddPage();
                 $pdf->SetAutoPageBreak(false);
@@ -308,11 +315,12 @@ class VentasController {
                 $pdf->SetFillColor(50, 50, 50);
                 $pdf->SetTextColor(255, 255, 255);
                 $pdf->SetFont('Helvetica', 'B', 9);
-                $pdf->Cell($tw, 6, 'RECIBO DE PAGO', 0, 1, 'C', true);
+                $pdf->MultiCell($tw, 6, $tipo_comp_label, 0, 'C', true);
                 $pdf->SetFillColor(220, 220, 220);
                 $pdf->SetTextColor(0, 0, 0);
                 $pdf->SetFont('Helvetica', 'B', 8);
-                $pdf->Cell($tw, 5, utf8_decode($serie_corr), 0, 1, 'C', true);
+                $serie_corr_t = $es_comprobante ? $serie_corr : $venta->venta_correlativo;
+                $pdf->Cell($tw, 5, utf8_decode($serie_corr_t), 0, 1, 'C', true);
                 $pdf->SetFillColor(255, 255, 255);
                 $pdf->Ln(2);
 
@@ -326,10 +334,27 @@ class VentasController {
                 $pdf->SetFont('Helvetica', '', 7);
                 $pdf->Cell(22, 4, $hora_fmt, 0, 1, 'L');
 
+                if ($es_comprobante) {
+                    $fecha_venc_t = $venta->venta_fecha_vencimiento ?? null;
+                    if ($fecha_venc_t) {
+                        $pdf->SetFont('Helvetica', 'B', 7);
+                        $pdf->Cell(24, 4, 'F. VENCIM.:', 0, 0, 'L');
+                        $pdf->SetFont('Helvetica', '', 7);
+                        $pdf->Cell(48, 4, date('d/m/Y', strtotime($fecha_venc_t)), 0, 1, 'L');
+                    }
+                }
+
                 $pdf->SetFont('Helvetica', 'B', 7);
                 $pdf->Cell(22, 4, utf8_decode('CONDICIÓN:'), 0, 0, 'L');
                 $pdf->SetFont('Helvetica', '', 7);
                 $pdf->Cell(50, 4, $condicion, 0, 1, 'L');
+
+                if ($es_comprobante) {
+                    $pdf->SetFont('Helvetica', 'B', 7);
+                    $pdf->Cell(18, 4, 'MONEDA:', 0, 0, 'L');
+                    $pdf->SetFont('Helvetica', '', 7);
+                    $pdf->Cell(54, 4, 'SOLES', 0, 1, 'L');
+                }
                 $pdf->Ln(1);
 
                 // ════ CLIENTE ════════════════════════════════════════════
@@ -350,6 +375,26 @@ class VentasController {
                     $pdf->Cell(18, 4, utf8_decode('DIRECCIÓN:'), 0, 0, 'L');
                     $pdf->SetFont('Helvetica', '', 7);
                     $pdf->MultiCell(54, 4, utf8_decode($dir_ent), 0, 'L');
+                }
+                if ($es_comprobante) {
+                    if ($venta->venta_celular) {
+                        $pdf->SetFont('Helvetica', 'B', 7);
+                        $pdf->Cell(18, 4, 'CELULAR:', 0, 0, 'L');
+                        $pdf->SetFont('Helvetica', '', 7);
+                        $pdf->Cell(54, 4, $venta->venta_celular, 0, 1, 'L');
+                    }
+                    if ($venta->venta_vendedor) {
+                        $pdf->SetFont('Helvetica', 'B', 7);
+                        $pdf->Cell(18, 4, 'VENDEDOR:', 0, 0, 'L');
+                        $pdf->SetFont('Helvetica', '', 7);
+                        $pdf->MultiCell(54, 4, utf8_decode($venta->venta_vendedor), 0, 'L');
+                    }
+                    if ($venta->venta_observaciones) {
+                        $pdf->SetFont('Helvetica', 'B', 7);
+                        $pdf->Cell(18, 4, 'OBSERV.:', 0, 0, 'L');
+                        $pdf->SetFont('Helvetica', '', 7);
+                        $pdf->MultiCell(54, 4, utf8_decode($venta->venta_observaciones), 0, 'L');
+                    }
                 }
                 $pdf->Ln(1);
 
@@ -398,8 +443,19 @@ class VentasController {
                 // ════ TOTAL ════════════════════════════════════════════════
                 $solidSep();
                 $wlbl = 50; $wval = 22;
-                $pdf->SetFont('Helvetica', 'B', 9);
-                $pdf->Cell($wlbl, 6, 'TOTAL A PAGAR:', 0, 0, 'R');
+                if ($es_comprobante) {
+                    $pdf->SetFont('Helvetica', '', 6);
+                    $pdf->Cell($wlbl, 4, utf8_decode('TOTAL OPERACIÓN EXONERADA:'), 0, 0, 'R');
+                    $pdf->Cell($wval, 4, 'S/ ' . number_format($total, 2), 0, 1, 'R');
+                    $pdf->Cell($wlbl, 4, 'TOTAL IGV:', 0, 0, 'R');
+                    $pdf->Cell($wval, 4, 'S/ 0.00', 0, 1, 'R');
+                    $pdf->Ln(0.5);
+                    $pdf->SetFont('Helvetica', 'B', 9);
+                    $pdf->Cell($wlbl, 6, 'IMPORTE TOTAL:', 0, 0, 'R');
+                } else {
+                    $pdf->SetFont('Helvetica', 'B', 9);
+                    $pdf->Cell($wlbl, 6, 'TOTAL A PAGAR:', 0, 0, 'R');
+                }
                 $pdf->Cell($wval, 6, 'S/ ' . number_format($total, 2), 0, 1, 'R');
                 $pdf->SetFont('Helvetica', 'I', 6);
                 $pdf->SetTextColor(80, 80, 80);
@@ -472,8 +528,9 @@ class VentasController {
                     $pdf->Rect($lx, $y_qr_t, $qr_sz_t, $qr_sz_t);
                     $pdf->SetDrawColor(60, 60, 60);
                 }
+                $texto_doc_legal_t = $es_comprobante ? $tipo_doc_texto : 'RECIBO DE PAGO';
                 $texto_legal_t = utf8_decode(
-                    "Representación impresa de la RECIBO DE PAGO. " .
+                    "Representación impresa de la {$texto_doc_legal_t}. " .
                     "Para ver el documento visita {$qr_url_t} " .
                     "Emitido mediante un proveedor autorizado por SUNAT " .
                     "mediante resolución de intendencia Nro 034-005-0005315"
@@ -484,9 +541,25 @@ class VentasController {
                 $pdf->MultiCell($tw - $qr_sz_t - 2, 3.5, $texto_legal_t, 0, 'L');
                 $pdf->SetTextColor(0, 0, 0);
 
+                // ════ CUENTAS BANCARIAS ═══════════════════════════════════
+                if ($es_comprobante) {
+                    $pdf->Ln(3);
+                    $solidSep();
+                    $pdf->SetFont('Helvetica', 'B', 7);
+                    $pdf->MultiCell($tw, 4, utf8_decode('Nuestras cuentas - CONTRATISTAS Y MAQUINARIAS SELVA EIRL'), 0, 'L');
+                    foreach ($bancos_cta as $b) {
+                        $pdf->SetFont('Helvetica', 'B', 7);
+                        $pdf->Cell($tw, 4, utf8_decode($b['nombre']), 0, 1, 'L');
+                        $pdf->SetFont('Helvetica', '', 6.5);
+                        $pdf->Cell($tw, 3.5, 'Soles: ' . $b['soles'], 0, 1, 'L');
+                        $pdf->Cell($tw, 3.5, 'CCI: ' . $b['cci'], 0, 1, 'L');
+                    }
+                }
+
+                $nombre_pdf_t = ($es_comprobante ? 'comprobante' : 'recibo') . '_' . $id_venta . '.pdf';
                 header('Content-Type: application/pdf');
-                header('Content-Disposition: inline; filename="recibo_' . $id_venta . '.pdf"');
-                $pdf->Output('I', 'recibo_' . $id_venta . '.pdf');
+                header('Content-Disposition: inline; filename="' . $nombre_pdf_t . '"');
+                $pdf->Output('I', $nombre_pdf_t);
                 exit;
             }
 
@@ -1069,18 +1142,17 @@ class VentasController {
             $pdf->SetFont('Helvetica','',8); $pdf->MultiCell(90,4,$u8($cot->cliente_nombre),0,'L');
             if (!empty($cot->cliente_direccion)) $pdf->MultiCell(90,4,$u8($cot->cliente_direccion),0,'L');
             $pdf->Ln(1);
-            if (!empty($cot->cotizacion_direccion) && $cot->cotizacion_direccion !== $cot->cliente_direccion) {
+            if (!empty($cot->cotizacion_direccion)) {
                 $pdf->SetFont('Helvetica','B',8); $pdf->Cell(90,4,$u8('Dirección de despacho:'),0,1,'L');
                 $pdf->SetFont('Helvetica','',8); $pdf->MultiCell(90,4,$u8($cot->cotizacion_direccion),0,'L'); $pdf->Ln(1);
             }
-            $pdf->SetXY(105,$y_bloque); $pdf->SetFont('Helvetica','',8);
-            $pdf->Cell(85,4,$u8($cot->cliente_nombre),0,1,'L'); $pdf->SetX(105);
-            if (!empty($cot->cliente_direccion)) $pdf->MultiCell(85,4,$u8($cot->cliente_direccion),0,'L');
+            $pdf->SetXY(105,$y_bloque); $pdf->SetFont('Helvetica','B',8);
+            $pdf->Cell(85,4,$u8('Empresa emisora:'),0,1,'L'); $pdf->SetX(105);
+            $pdf->SetFont('Helvetica','',8);
+            $pdf->Cell(85,4,$u8('CORPORACION PVC S.A.C.'),0,1,'L'); $pdf->SetX(105);
+            $pdf->MultiCell(85,4,$u8('Jr. Los Pinos 123, Iquitos, Loreto'),0,'L');
             $pdf->SetX(105);
-            if (!empty($cot->cliente_numero_documento)) {
-                $doc_abr = $cot->tipo_documento_abr ?? 'Doc.';
-                $pdf->Cell(85,4,$u8($doc_abr.': '.$cot->cliente_numero_documento),0,1,'L');
-            }
+            $pdf->Cell(85,4,$u8('RUC: 20605939731'),0,1,'L');
             $pdf->Ln(14);
             $pdf->SetFont('Helvetica','B',20); $pdf->SetTextColor(50,100,200);
             $pdf->Cell($pw,10,$u8('Cotización # '.$cot->cotizacion_correlativo),0,1,'L');
@@ -1088,7 +1160,7 @@ class VentasController {
             $pdf->SetFillColor(240,240,240); $cw=$pw/3;
             $pdf->SetFont('Helvetica','B',8);
             $pdf->Cell($cw,6,$u8('Fecha del presupuesto:'),1,0,'L',true);
-            $pdf->Cell($cw,6,$u8('Comercial:'),1,0,'L',true);
+            $pdf->Cell($cw,6,$u8('Responsable / Vendedor:'),1,0,'L',true);
             $pdf->Cell($cw,6,$u8('Plazo de pago:'),1,1,'L',true);
             $pdf->SetFont('Helvetica','',8);
             $fecha_fmt = $cot->cotizacion_fecha ? date('d/m/Y',strtotime($cot->cotizacion_fecha)) : '-';
@@ -1118,7 +1190,6 @@ class VentasController {
             $wleft=$wn+$wd+$wcant+$wprice+$wimp;
             $pdf->SetFont('Helvetica','B',8); $pdf->SetFillColor(240,240,240);
             $pdf->Cell($wleft,6,'Subtotal',1,0,'R',true); $pdf->Cell($wtot,6,'S/ '.number_format($subtotal,2),1,1,'R');
-            $pdf->Cell($wleft,6,'Exonerado',1,0,'R',true); $pdf->Cell($wtot,6,'S/ '.number_format($subtotal,2),1,1,'R');
             $pdf->Cell($wleft,6,'Total',1,0,'R',true); $pdf->Cell($wtot,6,'S/ '.number_format($subtotal,2),1,1,'R');
             $pdf->Ln(4);
             $pdf->SetFont('Helvetica','',7.5); $pdf->SetTextColor(80,80,80);

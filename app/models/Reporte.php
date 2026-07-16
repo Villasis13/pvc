@@ -547,6 +547,8 @@ class Reporte{
 
             $subtotal_importe     = 0.0;
             $pago_credito_importe = 0.0;
+            $ventas_contado       = 0;
+            $ventas_credito       = 0;
             $resumen_tipo = [
                 'CD'  => ['clientes' => [], 'volumen' => 0, 'soles' => 0.0],
                 'FE'  => ['clientes' => [], 'volumen' => 0, 'soles' => 0.0],
@@ -562,11 +564,13 @@ class Reporte{
 
                 if ($v->venta_tipo_venta === 'credito') {
                     $pago_credito_importe += (float) $v->venta_total;
+                    $ventas_credito++;
                 } else {
                     if (isset($dias[$v->venta_fecha])) {
                         $dias[$v->venta_fecha]['importe'] += (float) $v->venta_total;
                     }
                     $subtotal_importe += (float) $v->venta_total;
+                    $ventas_contado++;
                 }
             }
 
@@ -629,6 +633,11 @@ class Reporte{
                 'totales'      => ['importe' => $subtotal_importe + $pago_credito_importe, 'cantidades' => $cantidades_totales],
                 'resumen_tipo' => $resumen_tipo,
                 'total_tipo'   => ['clientes' => $total_clientes, 'volumen' => $total_volumen, 'soles' => $total_soles],
+                'modalidad_pago' => [
+                    'contado' => ['ventas' => $ventas_contado, 'volumen' => array_sum($cantidades_subtotal),     'soles' => $subtotal_importe],
+                    'credito' => ['ventas' => $ventas_credito, 'volumen' => array_sum($cantidades_pago_credito), 'soles' => $pago_credito_importe],
+                    'total'   => ['ventas' => $ventas_contado + $ventas_credito, 'volumen' => array_sum($cantidades_subtotal) + array_sum($cantidades_pago_credito), 'soles' => $subtotal_importe + $pago_credito_importe],
+                ],
             ];
         } catch (Throwable $e) {
             $this->log->insertar($e->getMessage(), get_class($this) . '|' . __FUNCTION__);

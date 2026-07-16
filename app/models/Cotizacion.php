@@ -18,10 +18,10 @@ class Cotizacion {
             $this->pdo->exec('UPDATE cotizacion_correlativos SET ultimo_numero = ultimo_numero + 1');
             $row = $this->pdo->query('SELECT ultimo_numero FROM cotizacion_correlativos LIMIT 1')->fetch();
             $year = date('Y');
-            return 'COT-' . $year . '-' . str_pad($row->ultimo_numero, 4, '0', STR_PAD_LEFT);
+            return 'COT-' . $year . '-' . str_pad($row->ultimo_numero, 3, '0', STR_PAD_LEFT);
         } catch (Throwable $e) {
             $this->log->insertar($e->getMessage(), get_class($this).'|'.__FUNCTION__);
-            return 'COT-' . date('Y') . '-0000';
+            return 'COT-' . date('Y') . '-000';
         }
     }
 

@@ -2158,6 +2158,21 @@ class ReporteController{
     //  REPORTES PVC — DESCARGAS PDF
     // ══════════════════════════════════════════════════════════════════════════
 
+    // ── Calcula a qué semana(s) ISO corresponde un rango de fechas ──────────────
+    private function _semana_label_rango($fi, $ff) {
+        $sem_ini  = (int) date('W', strtotime($fi));
+        $anio_ini = (int) date('o', strtotime($fi));
+        $sem_fin  = (int) date('W', strtotime($ff));
+        $anio_fin = (int) date('o', strtotime($ff));
+        if ($anio_ini === $anio_fin && $sem_ini === $sem_fin) {
+            return ['label' => 'Semana ' . $sem_ini, 'anio' => (string) $anio_ini];
+        }
+        if ($anio_ini === $anio_fin) {
+            return ['label' => 'Semanas ' . $sem_ini . '–' . $sem_fin, 'anio' => (string) $anio_ini];
+        }
+        return ['label' => 'Semanas ' . $sem_ini . '/' . $anio_ini . ' – ' . $sem_fin . '/' . $anio_fin, 'anio' => ''];
+    }
+
     // ── Calcula el Lunes y Sábado de una semana ISO (1-53) ──────────────────────
     private function _semana_lunes_sabado($fecha_referencia, $num_semana) {
         $ref  = $fecha_referencia ?: date('Y-m-d');
@@ -2181,6 +2196,18 @@ class ReporteController{
     }
 
     // ── HTML del Resumen Semanal de Ventas (usado por el PDF) ───────────────────
+    private function _logo_html() {
+        static $tag = null;
+        if ($tag === null) {
+            $tag = '';
+            $logo_path = realpath('media/PVC-LOGO2.png');
+            if ($logo_path && file_exists($logo_path)) {
+                $tag = '<img src="data:image/png;base64,' . base64_encode(file_get_contents($logo_path)) . '" style="height:32px;margin-right:10px;">';
+            }
+        }
+        return $tag;
+    }
+
     private function _html_resumen_semanal($d, $sem) {
         $tipos_label = ['CD' => 'CL. DIRECTO', 'FE' => 'FERRETERÍA', 'RE' => 'REVENDEDORES', 'OB' => 'OBRAS', 'SIN' => 'SIN TIPO'];
         $columnas    = Reporte::columnas_resumen_semanal();
@@ -2191,11 +2218,12 @@ class ReporteController{
             return $html;
         }
 
-        $html  = '<div class="header-report" style="display:flex;justify-content:space-between;align-items:flex-start;">';
-        $html .= '<div><h1>Venta de Tubos — Resumen Semanal</h1>';
-        $html .= '<span class="sub">Semana: ' . date('d/m/Y', strtotime($sem['lunes'])) . ' — ' . date('d/m/Y', strtotime($sem['sabado'])) . ' &nbsp;|&nbsp; Generado: ' . date('d/m/Y H:i') . '</span></div>';
-        $html .= '<div style="text-align:right;"><strong>N° ' . $sem['num_semana'] . '/' . $sem['total_semanas'] . '</strong><br><span class="sub">' . $sem['anio'] . '</span></div>';
-        $html .= '</div>';
+        $html  = '<div class="header-report"><table style="border:none;width:100%;">';
+        $html .= '<tr><td style="border:none;padding:0;" colspan="2"><div style="display:flex;align-items:center;">' . $this->_logo_html() . '<h1 style="margin:0;">Venta de Tubos — Resumen Semanal</h1></div></td></tr>';
+        $html .= '<tr>';
+        $html .= '<td style="border:none;padding:0;vertical-align:top;"><span class="sub" style="font-size:11px;">Semana: ' . date('d/m/Y', strtotime($sem['lunes'])) . ' — ' . date('d/m/Y', strtotime($sem['sabado'])) . ' &nbsp;|&nbsp; Generado: ' . date('d/m/Y H:i') . '</span></td>';
+        $html .= '<td style="border:none;padding:0;vertical-align:top;text-align:right;"><strong>N° ' . $sem['num_semana'] . '/' . $sem['total_semanas'] . '</strong><br><span class="sub">' . $sem['anio'] . '</span></td>';
+        $html .= '</tr></table></div>';
 
         // ── Tabla diaria: dos cuadros separados (F./Importe | Medidas) ──────────
         $filas_labels = array_merge(
@@ -2211,7 +2239,7 @@ class ReporteController{
         $html .= '<table style="border:none;"><tr>';
 
         // Cuadro 1: F. / Importe
-        $html .= '<td style="width:170px;vertical-align:top;padding:0;border:none;"><table class="tabla-fi"><thead><tr><th>F.</th><th>Importe</th></tr></thead><tbody>';
+        $html .= '<td style="width:170px;vertical-align:top;padding:0;border:none;"><table class="tabla-fi"><thead><tr><th>Días</th><th>Importe</th></tr></thead><tbody>';
         foreach ($filas_labels as [$label, $row, $bold, $es_resumen, $tipo_fila]) {
             $cls      = $bold ? ' class="total-row"' : '';
             $cls_lbl  = $es_resumen ? ' class="sin-borde"' : '';
@@ -2242,14 +2270,23 @@ class ReporteController{
         $html .= '</tr></table>';
 
         // ── Resumen por tipo de cliente ───────────────────────────────────────
-        $html .= '<div class="section"><table style="width:60%;"><thead><tr><th>Tipo de Cliente</th><th>Cantidad Clientes</th><th>Volumen (unds)</th><th>Soles</th></tr></thead><tbody>';
+        $cs = ' style="text-align:center;"';
+        $html .= '<div class="section"><table style="width:60%;"><thead><tr><th>Tipo de Cliente</th><th' . $cs . '>Cantidad Clientes</th><th' . $cs . '>Volumen (unds)</th><th' . $cs . '>Soles</th></tr></thead><tbody>';
         foreach (['CD', 'FE', 'RE', 'OB', 'SIN'] as $t) {
             if ($t === 'SIN' && $d['resumen_tipo']['SIN']['clientes'] == 0) continue;
             $r = $d['resumen_tipo'][$t];
-            $html .= '<tr><td>' . $tipos_label[$t] . '</td><td>' . $r['clientes'] . '</td><td>' . number_format($r['volumen'], 0) . '</td><td>S/ ' . number_format($r['soles'], 2) . '</td></tr>';
+            $html .= '<tr><td>' . $tipos_label[$t] . '</td><td' . $cs . '>' . $r['clientes'] . '</td><td' . $cs . '>' . number_format($r['volumen'], 0) . '</td><td' . $cs . '>S/ ' . number_format($r['soles'], 2) . '</td></tr>';
         }
         $tt = $d['total_tipo'];
-        $html .= '<tr class="total-row"><td>TOTAL</td><td>' . $tt['clientes'] . '</td><td>' . number_format($tt['volumen'], 0) . '</td><td>S/ ' . number_format($tt['soles'], 2) . '</td></tr>';
+        $html .= '<tr class="total-row"><td>TOTAL</td><td' . $cs . '>' . $tt['clientes'] . '</td><td' . $cs . '>' . number_format($tt['volumen'], 0) . '</td><td' . $cs . '>S/ ' . number_format($tt['soles'], 2) . '</td></tr>';
+        $html .= '</tbody></table></div>';
+
+        // ── Resumen por modalidad de pago ─────────────────────────────────────
+        $mp = $d['modalidad_pago'];
+        $html .= '<div class="section"><table style="width:60%;"><thead><tr><th>Modalidad de Pago</th><th>Cantidad Ventas</th><th>Volumen (unds)</th><th>Soles</th></tr></thead><tbody>';
+        $html .= '<tr><td>EFECTIVO</td><td>' . $mp['contado']['ventas'] . '</td><td>' . number_format($mp['contado']['volumen'], 0) . '</td><td>S/ ' . number_format($mp['contado']['soles'], 2) . '</td></tr>';
+        $html .= '<tr><td>DEPOSITOS (BANCO)</td><td>' . $mp['credito']['ventas'] . '</td><td>' . number_format($mp['credito']['volumen'], 0) . '</td><td>S/ ' . number_format($mp['credito']['soles'], 2) . '</td></tr>';
+        $html .= '<tr class="total-row"><td>TOTAL</td><td>' . $mp['total']['ventas'] . '</td><td>' . number_format($mp['total']['volumen'], 0) . '</td><td>S/ ' . number_format($mp['total']['soles'], 2) . '</td></tr>';
         $html .= '</tbody></table></div>';
 
         return $html;
@@ -2307,8 +2344,8 @@ class ReporteController{
             $label  = htmlspecialchars($cliente->cliente_label ?? '');
 
             $html  = '<div class="header-report" style="display:flex;justify-content:space-between;align-items:flex-start;">';
-            $html .= '<div><h1>Time Life Cliente — ' . $label . '</h1>';
-            $html .= '<span class="sub">Generado: ' . date('d/m/Y H:i') . '</span></div>';
+            $html .= '<div style="display:flex;align-items:center;">' . $this->_logo_html() . '<div><h1>Time Life Cliente — ' . $label . '</h1>';
+            $html .= '<span class="sub">Generado: ' . date('d/m/Y H:i') . '</span></div></div>';
             $html .= '<div style="text-align:right;"><strong>Intervalo de Fecha</strong><br>';
             $html .= '<span class="sub">' . date('d/m/Y', strtotime($fi)) . ' — ' . date('d/m/Y', strtotime($ff)) . '</span></div>';
             $html .= '</div>';
@@ -2360,9 +2397,14 @@ class ReporteController{
             $ff = trim($_REQUEST['fecha_fin']    ?? '');
             if (!$fi || !$ff) { echo json_encode(['result' => ['code' => 6]]); return; }
             $procesos = $this->reporte->datos_produccion($fi, $ff);
+            $sem = $this->_semana_label_rango($fi, $ff);
 
-            $html  = '<div class="header-report"><h1>Reporte de Producción</h1>';
-            $html .= '<span class="sub">Período: ' . date('d/m/Y', strtotime($fi)) . ' — ' . date('d/m/Y', strtotime($ff)) . ' &nbsp;|&nbsp; Generado: ' . date('d/m/Y H:i') . '</span></div>';
+            $html  = '<div class="header-report"><table style="border:none;width:100%;">';
+            $html .= '<tr><td style="border:none;padding:0;" colspan="2"><div style="display:flex;align-items:center;">' . $this->_logo_html() . '<h1 style="margin:0;">Reporte de Producción</h1></div></td></tr>';
+            $html .= '<tr>';
+            $html .= '<td style="border:none;padding:0;vertical-align:top;"><span class="sub" style="font-size:11px;">Período: ' . date('d/m/Y', strtotime($fi)) . ' — ' . date('d/m/Y', strtotime($ff)) . ' &nbsp;|&nbsp; Generado: ' . date('d/m/Y H:i') . '</span></td>';
+            $html .= '<td style="border:none;padding:0;vertical-align:top;text-align:right;"><strong>' . htmlspecialchars($sem['label']) . '</strong>' . ($sem['anio'] !== '' ? '<br><span class="sub">' . $sem['anio'] . '</span>' : '') . '</td>';
+            $html .= '</tr></table></div>';
 
             if (empty($procesos)) {
                 $html .= '<p>No se encontraron registros para el período seleccionado.</p>';
@@ -2424,7 +2466,6 @@ class ReporteController{
             $ff           = trim($_REQUEST['fecha_fin']      ?? '');
             $id_cliente   = intval($_REQUEST['id_cliente']   ?? 0) ?: null;
             $id_tipo      = intval($_REQUEST['id_tipo_tubo'] ?? 0) ?: null;
-            $tipo_filtro  = trim($_REQUEST['tipo_filtro']    ?? '');
             $num_semana   = intval($_REQUEST['num_semana']   ?? 0);
             $tipo_reporte = intval($_REQUEST['tipo_reporte'] ?? 1);
             if (!$fi || !$ff) { echo json_encode(['result' => ['code' => 6]]); return; }
@@ -2445,23 +2486,33 @@ class ReporteController{
                 $this->encriptar->desencriptar($_SESSION['p_p'] ?? '', _FULL_KEY_)
             ) ?: 'Sistema';
 
-            $html  = '<div class="header-report"><h1>Reporte de Ventas</h1>';
+            $sem = $this->_semana_label_rango($fi, $ff);
             $periodo_txt = 'Período: ' . date('d/m/Y', strtotime($fi)) . ' — ' . date('d/m/Y', strtotime($ff));
-            if ($tipo_filtro === 'semana' && $num_semana > 0) {
-                $periodo_txt .= ' &nbsp;(Semana ' . $num_semana . ')';
-            }
-            $html .= '<span class="sub">' . $periodo_txt . ' &nbsp;|&nbsp; Generado: ' . date('d/m/Y H:i') . ' &nbsp;|&nbsp; Por: ' . htmlspecialchars($nombre_usuario) . '</span></div>';
+
+            $html  = '<div class="header-report"><table style="border:none;width:100%;">';
+            $html .= '<tr><td style="border:none;padding:0;" colspan="2"><div style="display:flex;align-items:center;">' . $this->_logo_html() . '<h1 style="margin:0;">Reporte de Ventas</h1></div></td></tr>';
+            $html .= '<tr>';
+            $html .= '<td style="border:none;padding:0;vertical-align:top;"><span class="sub" style="font-size:11px;">' . $periodo_txt . '</span></td>';
+            $html .= '<td style="border:none;padding:0;vertical-align:top;text-align:right;"><strong>' . htmlspecialchars($sem['label']) . '</strong>' . ($sem['anio'] !== '' ? '<br><span class="sub">' . $sem['anio'] . '</span>' : '') . '</td>';
+            $html .= '</tr>';
+            $html .= '<tr><td style="border:none;padding:0;" colspan="2"><span class="sub" style="font-size:11px;">Generado: ' . date('d/m/Y H:i') . ' &nbsp;|&nbsp; Por: ' . htmlspecialchars($nombre_usuario) . '</span></td></tr>';
+            $html .= '</table></div>';
 
             if (empty($ventas)) {
                 $html .= '<p>No se encontraron ventas para los filtros seleccionados.</p>';
             } else {
                 $total_g = 0;
+                $resumen_tubos = [];
                 $html .= '<table><thead><tr><th>Fecha</th><th>Cliente</th><th>Recibo</th><th>Producto</th><th>Total</th><th>Despachado</th></tr></thead><tbody>';
                 foreach ($ventas as $v) {
                     $prods = implode('<br>', array_map(fn($det) =>
                         $det->detalle_cantidad . ' ' . $det->tipo_tubo_nombre . ' ' . $det->medida_valor . ' x S/.' . $det->detalle_precio,
                         $v->detalles ?? []));
                     $total_g += floatval($v->venta_total);
+                    foreach (($v->detalles ?? []) as $det) {
+                        $nombre_tubo = $det->tipo_tubo_nombre;
+                        $resumen_tubos[$nombre_tubo] = ($resumen_tubos[$nombre_tubo] ?? 0) + floatval($det->detalle_cantidad);
+                    }
                     $html .= '<tr><td>' . date('d/m/Y', strtotime($v->venta_fecha)) . '</td>'
                         . '<td>' . htmlspecialchars($v->cliente_label) . '</td>'
                         . '<td>' . htmlspecialchars($v->venta_correlativo) . '</td>'
@@ -2471,6 +2522,18 @@ class ReporteController{
                 }
                 $html .= '<tr class="total-row"><td colspan="4">TOTAL GENERAL (' . count($ventas) . ' ventas)</td><td>S/ ' . number_format($total_g, 2) . '</td><td></td></tr>';
                 $html .= '</tbody></table>';
+
+                // ── Resumen de tubos vendidos en el intervalo ─────────────────
+                ksort($resumen_tubos);
+                $html .= '<div class="section" style="margin-top:20px;"><h2>Resumen de Tubos Vendidos</h2><table><thead><tr>';
+                foreach (array_keys($resumen_tubos) as $nombre_tubo) {
+                    $html .= '<th>' . htmlspecialchars($nombre_tubo) . '</th>';
+                }
+                $html .= '</tr></thead><tbody><tr>';
+                foreach ($resumen_tubos as $cantidad) {
+                    $html .= '<td style="text-align:center;">' . number_format($cantidad, 0) . '</td>';
+                }
+                $html .= '</tr></tbody></table></div>';
             }
             $this->_pdf_output($html, 'Ventas_' . $fi . '_' . $ff, 'portrait', true);
         } catch (Throwable $e) {
@@ -2486,7 +2549,7 @@ class ReporteController{
             if (!$fi || !$ff) { echo json_encode(['result' => ['code' => 6]]); return; }
             $movimientos = $this->reporte->datos_materia_prima($fi, $ff);
 
-            $html  = '<div class="header-report"><h1>Reporte de Consumo de Materia Prima</h1>';
+            $html  = '<div class="header-report"><div style="display:flex;align-items:center;">' . $this->_logo_html() . '<h1 style="margin:0;">Reporte de Consumo de Materia Prima</h1></div>';
             $html .= '<span class="sub">Período: ' . date('d/m/Y', strtotime($fi)) . ' — ' . date('d/m/Y', strtotime($ff)) . ' &nbsp;|&nbsp; Generado: ' . date('d/m/Y H:i') . '</span></div>';
 
             if (empty($movimientos)) {
@@ -2566,10 +2629,22 @@ class ReporteController{
         $sh = $sp->getActiveSheet();
         $sh->setTitle('Resumen Semanal');
 
-        $sh->setCellValue('A1', 'Venta de Tubos — Resumen Semanal');
-        $sh->getStyle('A1')->getFont()->setBold(true)->setSize(13);
-        $sh->setCellValue('A2', 'Semana: ' . date('d/m/Y', strtotime($sem['lunes'])) . ' — ' . date('d/m/Y', strtotime($sem['sabado'])));
-        $sh->setCellValue('A3', 'N° ' . $sem['num_semana'] . '/' . $sem['total_semanas'] . ' — ' . $sem['anio']);
+        $logo_path = realpath('media/PVC-LOGO2.png');
+        if ($logo_path && file_exists($logo_path)) {
+            $drawing = new Drawing();
+            $drawing->setName('Logo');
+            $drawing->setPath($logo_path);
+            $drawing->setHeight(45);
+            $drawing->setCoordinates('A1');
+            $drawing->setOffsetX(2);
+            $drawing->setOffsetY(2);
+            $drawing->setWorksheet($sh);
+        }
+
+        $sh->setCellValue('D1', 'Venta de Tubos — Resumen Semanal');
+        $sh->getStyle('D1')->getFont()->setBold(true)->setSize(13);
+        $sh->setCellValue('D2', 'Semana: ' . date('d/m/Y', strtotime($sem['lunes'])) . ' — ' . date('d/m/Y', strtotime($sem['sabado'])));
+        $sh->setCellValue('D3', 'N° ' . $sem['num_semana'] . '/' . $sem['total_semanas'] . ' — ' . $sem['anio']);
 
         if (!$d) {
             $sh->setCellValue('A5', 'No se pudo generar el resumen de la semana seleccionada.');
@@ -2584,7 +2659,7 @@ class ReporteController{
 
         // ── Cuadro 1: F. / Importe (columnas A:B) ───────────────────────────────
         $row = 5;
-        $sh->fromArray(['F.', 'Importe'], null, 'A' . $row);
+        $sh->fromArray(['Días', 'Importe'], null, 'A' . $row);
         $sh->getStyle('A' . $row . ':B' . $row)->applyFromArray($hs_header);
 
         // ── Cuadro 2: Medidas (columnas D en adelante; C = espacio en blanco) ───
@@ -2644,6 +2719,23 @@ class ReporteController{
         }
         $tt = $d['total_tipo'];
         $sh->fromArray(['TOTAL', $tt['clientes'], $tt['volumen'], floatval($tt['soles'])], null, 'A' . $row, true);
+        $sh->getStyle('D' . $row)->getNumberFormat()->setFormatCode('"S/" #,##0.00');
+        $sh->getStyle('A' . $row . ':D' . $row)->getFont()->setBold(true);
+
+        // ── Resumen por modalidad de pago ─────────────────────────────────────
+        $row += 2;
+        $sh->fromArray(['Modalidad de Pago', 'Cantidad Ventas', 'Volumen (unds)', 'Soles'], null, 'A' . $row);
+        $sh->getStyle('A' . $row . ':D' . $row)->applyFromArray($hs_header);
+        $row++;
+        $mp = $d['modalidad_pago'];
+        foreach (['contado' => 'EFECTIVO', 'credito' => 'DEPOSITOS (BANCO)'] as $key => $etiqueta) {
+            $r = $mp[$key];
+            $sh->fromArray([$etiqueta, $r['ventas'], $r['volumen'], floatval($r['soles'])], null, 'A' . $row, true);
+            $sh->getStyle('D' . $row)->getNumberFormat()->setFormatCode('"S/" #,##0.00');
+            $row++;
+        }
+        $mt = $mp['total'];
+        $sh->fromArray(['TOTAL', $mt['ventas'], $mt['volumen'], floatval($mt['soles'])], null, 'A' . $row, true);
         $sh->getStyle('D' . $row)->getNumberFormat()->setFormatCode('"S/" #,##0.00');
         $sh->getStyle('A' . $row . ':D' . $row)->getFont()->setBold(true);
 
